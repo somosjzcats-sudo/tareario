@@ -213,6 +213,13 @@ export interface GenerateOptions extends BuildOptions {
    * Por defecto 50/50; se desvía cuando alguien lleva semanas flojas, para
    * compensar con algo más de carga hasta que se recupere. */
   targetShare?: Record<PersonId, number>
+  /** Ocurrencias que YA existen y no se van a (re)crear aquí — p.ej. las de
+   * hoy, que no se tocan al reajustar el reparto por editar/añadir tareas —
+   * pero cuyos minutos ya cuentan para el total semanal de su semana. Sin
+   * esto, el reparto de lo que falta por generar esa misma semana empezaría
+   * a contar los minutos desde cero, como si esos días no existieran, y
+   * podría descompensar el resto de la semana. */
+  existingOccurrences?: { date: string; assignedTo: PersonId; minutes: number }[]
 }
 
 /**
@@ -241,6 +248,16 @@ export function generateOccurrences(tasks: TaskDef[], opts: GenerateOptions): Dr
   }
   const sortedDates = [...byDate.keys()].sort()
 
+  // Minutos ya comprometidos por semana en ocurrencias que no pasan por
+  // aquí (p.ej. las de hoy, preservadas al reajustar). El reparto de lo
+  // nuevo de esa misma semana arranca desde este punto, no desde cero.
+  const existingWeekTotals = new Map<string, Record<PersonId, number>>()
+  for (const o of opts.existingOccurrences ?? []) {
+    const wk = weekKeyOf(o.date)
+    if (!existingWeekTotals.has(wk)) existingWeekTotals.set(wk, { zaira: 0, jef: 0 })
+    existingWeekTotals.get(wk)![o.assignedTo] += o.minutes
+  }
+
   const weekTotals: Record<PersonId, number> = { zaira: 0, jef: 0 }
   let currentWeekKey: string | null = null
   let lastPick: PersonId = 'jef'
@@ -264,8 +281,9 @@ export function generateOccurrences(tasks: TaskDef[], opts: GenerateOptions): Dr
     const wk = weekKeyOf(dateStr)
     if (wk !== currentWeekKey) {
       currentWeekKey = wk
-      weekTotals.zaira = 0
-      weekTotals.jef = 0
+      const base = existingWeekTotals.get(wk)
+      weekTotals.zaira = base?.zaira ?? 0
+      weekTotals.jef = base?.jef ?? 0
     }
 
     const byRoom = new Map<string, Placement[]>()

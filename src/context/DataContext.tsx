@@ -1,4 +1,4 @@
-import { addDays, format, subDays } from 'date-fns'
+import { addDays, format, startOfDay } from 'date-fns'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   buildDateIndex,
@@ -19,8 +19,13 @@ import { supabaseConfigured } from '../lib/supabase'
 import { useAuth } from './AuthContext'
 import type { Occurrence, PersonId, TaskDef } from '../lib/types'
 
-const WINDOW_BACK_DAYS = 3
 const WINDOW_FWD_DAYS = 42
+
+/** Primer día real de uso de la app: el origen. Nunca debe existir (ni
+ * generarse) ninguna ocurrencia con fecha anterior a esta — de antes no hay
+ * nada que repartir, porque la app todavía no existía para nosotros. */
+const APP_ORIGIN_DATE = '2026-09-19'
+const APP_ORIGIN_DATE_OBJ = new Date(`${APP_ORIGIN_DATE}T00:00:00`)
 
 function todayStr() {
   return format(new Date(), 'yyyy-MM-dd')
@@ -118,6 +123,18 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const now = new Date()
       const tasksByIdLocal = new Map(currentTasks.map((t) => [t.id, t]))
 
+      // 0. Purga de ocurrencias de antes del origen de la app (19/09). No
+      //    deberían poder crearse (ver el paso 3, que ya no genera hacia
+      //    atrás), pero si queda alguna de antes de este ajuste, se limpia
+      //    aquí: no tiene sentido que exista una tarea de un día en que la
+      //    app ni se usaba, y además contaminaría los cálculos de holgura de
+      //    las tareas cercanas si se dejara ahí.
+      const staleIds = currentOccs.filter((o) => o.date < APP_ORIGIN_DATE).map((o) => o.id)
+      if (staleIds.length > 0) {
+        await store.deleteOccurrences(staleIds)
+        currentOccs = currentOccs.filter((o) => o.date >= APP_ORIGIN_DATE)
+      }
+
       // 1. Recolocar las pendientes "no tolerantes" a vacaciones (las
       //    mensuales, sea cual sea su intervalo) que hayan quedado dentro de
       //    un periodo de vacaciones: nunca se dejan ahí paradas sin más,
@@ -159,9 +176,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
         o.status = 'missed'
       }
 
-      // 3. Generar ocurrencias que falten en la ventana [hoy-3, hoy+42]
+      // 3. Generar ocurrencias que falten en la ventana [hoy, hoy+42]. Nunca
+      //    se genera hacia atrás (ni ayer, ni antes): un reajuste por editar
+      //    o añadir una tarea no tiene por qué —ni debe— crear ni tocar nada
+      //    de un día que ya ha pasado, tampoco de hoy si ya existe (eso lo
+      //    protege `existingKeys`; lo de hoy en sí nunca se borra, ver
+      //    `regenerateFuture`). Como suelo absoluto, tampoco antes del origen
+      //    de la app (19/09), aunque en la práctica "hoy" ya lo cubre siempre.
       const today = todayStr()
-      const start = subDays(new Date(), WINDOW_BACK_DAYS)
+      const start = new Date(Math.max(startOfDay(new Date()).getTime(), APP_ORIGIN_DATE_OBJ.getTime()))
       const end = addDays(new Date(), WINDOW_FWD_DAYS)
       // Importante: la clave "ya cubierta" se construye con taskId+FECHA
       // ACTUAL, no con el `id` guardado. El `id` se pone al crear la
@@ -171,6 +194,15 @@ export function DataProvider({ children }: { children: ReactNode }) {
       // fecha como cubierta y crearía una ocurrencia duplicada para el mismo
       // día.
       const existingKeys = new Set(currentOccs.map((o) => `${o.taskId}_${o.date}`))
+      // Para que el reparto de lo que falta por generar tenga en cuenta lo
+      // que YA está fijado esta semana (típicamente hoy, que nunca se toca
+      // al reajustar por editar/añadir tareas; ver `regenerateFuture`) y no
+      // empiece a contar minutos desde cero como si esos días no existieran.
+      const existingOccurrences = currentOccs.map((o) => ({
+        date: o.date,
+        assignedTo: o.assignedTo,
+        minutes: tasksByIdLocal.get(o.taskId)?.minutes ?? 0,
+      }))
 
       // Objetivo de reparto semanal (50/50 salvo penalización por semanas
       // flojas seguidas) para que el balance se juzgue por minutos/semana y no
@@ -181,7 +213,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
         : currentOccs
       const { share: targetShare } = computeWeeklyTargetShare(occsForShare, tasksByIdLocal, today)
 
-      const draft = generateOccurrences(currentTasks, { start, end, existingKeys, targetShare, vacations: currentVacations })
+      const draft = generateOccurrences(currentTasks, {
+        start,
+        end,
+        existingKeys,
+        targetShare,
+        vacations: currentVacations,
+        existingOccurrences,
+      })
       if (draft.length === 0) return currentOccs
 
       const nowIso = new Date().toISOString()
@@ -236,6 +275,35 @@ export function DataProvider({ children }: { children: ReactNode }) {
     refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requiresLogin, authLoading, session])
+
+  // Si la pestaña se queda abierta y cruza la medianoche sin que nada más
+  // dispare un refresco, "hoy" cambia pero `occurrences`/`availabilityById`
+  // se quedan con los datos y la disponibilidad calculada de ANTES de
+  // medianoche — y una tarea que hace un minuto era "de mañana" (con su
+  // ventana de disponibilidad aún cerrada) pasaría a mostrarse como la de
+  // hoy pero todavía bloqueada ("disponible desde" ese mismo día de hoy),
+  // porque nadie ha vuelto a calcular nada desde que cambió el día. Para que
+  // no haga falta recargar la página a mano, vigilamos el cambio de fecha
+  // (al volver a la pestaña, o como mucho cada minuto) y refrescamos.
+  useEffect(() => {
+    let lastDay = todayStr()
+    const checkDayChange = () => {
+      const current = todayStr()
+      if (current !== lastDay) {
+        lastDay = current
+        refresh()
+      }
+    }
+    const intervalId = window.setInterval(checkDayChange, 60_000)
+    document.addEventListener('visibilitychange', checkDayChange)
+    window.addEventListener('focus', checkDayChange)
+    return () => {
+      window.clearInterval(intervalId)
+      document.removeEventListener('visibilitychange', checkDayChange)
+      window.removeEventListener('focus', checkDayChange)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refresh])
 
   const completeOccurrence = useCallback(
     async (id: string, by: PersonId) => {
@@ -304,9 +372,13 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setTasks(next)
   }, [])
 
+  /** Reajusta el reparto futuro (tras editar/añadir/borrar una tarea). El
+   * reparto de HOY nunca se toca —incluidas las tareas de hoy ya marcadas
+   * como hechas por adelantado—, para no trastocar lo que ya está en marcha;
+   * solo se borran y regeneran las pendientes de mañana en adelante. */
   const regenerateFuture = useCallback(async () => {
     const today = todayStr()
-    const toDelete = occurrences.filter((o) => o.status === 'pending' && o.date >= today).map((o) => o.id)
+    const toDelete = occurrences.filter((o) => o.status === 'pending' && o.date > today).map((o) => o.id)
     if (toDelete.length > 0) await store.deleteOccurrences(toDelete)
     await refresh()
   }, [occurrences, refresh])
