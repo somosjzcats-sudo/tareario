@@ -1,8 +1,9 @@
-export type Tab = 'hoy' | 'semana' | 'stats' | 'ajustes'
+export type Tab = 'hoy' | 'semana' | 'pendientes' | 'stats' | 'ajustes'
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'hoy', label: 'Hoy', emoji: '📋' },
   { id: 'semana', label: 'Semana', emoji: '🗓️' },
+  { id: 'pendientes', label: 'Pendientes', emoji: '📌' },
   { id: 'stats', label: 'Stats', emoji: '📊' },
   { id: 'ajustes', label: 'Ajustes', emoji: '⚙️' },
 ]

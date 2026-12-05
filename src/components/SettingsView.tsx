@@ -469,6 +469,11 @@ export default function SettingsView() {
                     {t.timesPerPeriod > 1 && <span>×{t.timesPerPeriod}/periodo</span>}
                     <span>{t.minutes} min</span>
                     {fixedDayLabel(t) && <span>{fixedDayLabel(t)}</span>}
+                    {t.fixedPerson && (
+                      <span style={{ color: t.fixedPerson === 'zaira' ? 'var(--color-zaira)' : 'var(--color-jef)' }}>
+                        {t.fixedPerson === 'zaira' ? '💗 siempre Zaira' : '💙 siempre Jef'}
+                      </span>
+                    )}
                   </div>
                 </div>
               ),

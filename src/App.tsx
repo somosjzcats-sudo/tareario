@@ -5,6 +5,7 @@ import ProfilePicker from './components/ProfilePicker'
 import Login from './components/Login'
 import TodayView from './components/TodayView'
 import WeekView from './components/WeekView'
+import PendientesView from './components/PendientesView'
 import StatsView from './components/StatsView'
 import SettingsView from './components/SettingsView'
 import { useProfile } from './context/ProfileContext'
@@ -65,8 +66,9 @@ export default function App() {
             Error cargando datos: {error}
           </div>
         )}
-        {tab === 'hoy' && <TodayView />}
+        {tab === 'hoy' && <TodayView onGoTo={setTab} />}
         {tab === 'semana' && <WeekView />}
+        {tab === 'pendientes' && <PendientesView />}
         {tab === 'stats' && <StatsView />}
         {tab === 'ajustes' && <SettingsView />}
       </div>

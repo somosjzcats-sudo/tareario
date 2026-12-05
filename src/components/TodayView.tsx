@@ -1,15 +1,25 @@
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useData, todayStr } from '../context/DataContext'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import TaskCard from './TaskCard'
 import type { PersonId } from '../lib/types'
+import type { Tab } from './NavBar'
+import { useHome } from '../context/HomeContext'
+import { OneOffDetail, OneOffRow } from './PendientesView'
 
-export default function TodayView() {
+export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}) {
   const { occurrences, tasksById, availabilityById, completeOccurrence, uncompleteOccurrence, reassignOccurrence, loading } = useData()
   const { me } = useProfile()
   const today = todayStr()
+  const { oneOffs } = useHome()
+  const [openOneOff, setOpenOneOff] = useState<string | null>(null)
+  const myOpenOneOffs = oneOffs.filter((o) => o.assignedTo === me && o.status !== 'done')
+  const dueOneOffs = myOpenOneOffs
+    .filter((o) => o.dueDate && o.dueDate <= today)
+    .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
+  const otherOneOffs = myOpenOneOffs.length - dueOneOffs.length
 
   const todays = useMemo(() => occurrences.filter((o) => o.date === today), [occurrences, today])
 
@@ -53,6 +63,26 @@ export default function TodayView() {
             />
           )}
         </div>
+      )}
+
+      {(dueOneOffs.length > 0 || otherOneOffs > 0) && (
+        <section className="space-y-2 mb-6">
+          <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">📌 Tus puntuales para hoy</h2>
+          {dueOneOffs.length === 0 && <EmptyNote text="Ninguna puntual vence hoy." />}
+          <div className="md:grid md:grid-cols-2 md:gap-3 space-y-2 md:space-y-0">
+            {dueOneOffs.map((o) => (
+              <div key={o.id} className="space-y-2">
+                <OneOffRow item={o} selected={openOneOff === o.id} onClick={() => setOpenOneOff(openOneOff === o.id ? null : o.id)} />
+                {openOneOff === o.id && <OneOffDetail item={o} onDeleted={() => setOpenOneOff(null)} />}
+              </div>
+            ))}
+          </div>
+          {otherOneOffs > 0 && (
+            <button onClick={() => onGoTo?.('pendientes')} className="text-xs font-medium underline" style={{ color: 'var(--color-accent)' }}>
+              {otherOneOffs === 1 ? '1 puntual más abierta' : `${otherOneOffs} puntuales más abiertas`} en Pendientes →
+            </button>
+          )}
+        </section>
       )}
 
       <div className="md:grid md:grid-cols-2 md:gap-6 md:items-start">

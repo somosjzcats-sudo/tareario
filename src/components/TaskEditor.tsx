@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ROOMS } from '../data/tasks'
 import { newTaskId } from '../lib/ids'
-import type { Frequency, TaskDef } from '../lib/types'
+import type { Frequency, PersonId, TaskDef } from '../lib/types'
 
 interface Props {
   task?: TaskDef | null
@@ -32,6 +32,7 @@ export default function TaskEditor({ task, knownRooms, onCancel, onSave, onDelet
   const [fixedDayOpt, setFixedDayOpt] = useState<string>(
     task?.fixedDay === undefined || task?.fixedDay === null ? 'none' : String(task.fixedDay),
   )
+  const [fixedPerson, setFixedPerson] = useState<'any' | PersonId>(task?.fixedPerson ?? 'any')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -53,6 +54,7 @@ export default function TaskEditor({ task, knownRooms, onCancel, onSave, onDelet
       minutes: Math.max(1, minutes),
       active,
       fixedDay,
+      fixedPerson: fixedPerson === 'any' ? undefined : fixedPerson,
     }
     onSave(next)
   }
@@ -173,6 +175,20 @@ export default function TaskEditor({ task, knownRooms, onCancel, onSave, onDelet
             />
           </label>
         )}
+
+        <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
+          Siempre para
+          <select
+            value={fixedPerson}
+            onChange={(e) => setFixedPerson(e.target.value as 'any' | PersonId)}
+            className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]"
+            style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
+          >
+            <option value="any">🔀 Cualquiera (reparto automático)</option>
+            <option value="zaira">💗 Zaira</option>
+            <option value="jef">💙 Jef</option>
+          </select>
+        </label>
 
         <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
           Minutos

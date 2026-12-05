@@ -25,6 +25,10 @@ export interface TaskDef {
    * como Date.getDay()), o a "weekend" para que caiga en sábado o domingo
    * (alternando). Solo aplica a tareas semanales o mensuales. */
   fixedDay?: number | 'weekend'
+  /** Si está puesta, esta tarea se asigna SIEMPRE a esta persona (p.ej. la
+   * cama para Jef). El resto se equilibra alrededor. Se puede cambiar a mano
+   * en una ocurrencia concreta igual que cualquier otra. */
+  fixedPerson?: PersonId
 }
 
 export type OccurrenceStatus = 'pending' | 'done' | 'missed'
@@ -44,4 +48,28 @@ export interface Occurrence {
 export interface RoomInfo {
   name: string
   emoji: string
+}
+
+/** Estado de una tarea puntual (de una sola vez, sin repetición). */
+export type OneOffStatus = 'pending' | 'doing' | 'blocked' | 'done'
+
+export interface OneOffNote {
+  id: string
+  date: string // ISO
+  author: PersonId
+  text: string
+}
+
+/** Tarea puntual: se crea a mano (normalmente en la reunión semanal), tiene
+ * responsable, fecha objetivo opcional, un estado y un hilo de notas de
+ * avance. No entra en el reparto automático ni cuenta minutos. */
+export interface OneOff {
+  id: string
+  title: string
+  assignedTo: PersonId
+  dueDate: string | null // YYYY-MM-DD
+  status: OneOffStatus
+  notes: OneOffNote[]
+  createdAt: string
+  doneAt: string | null
 }
