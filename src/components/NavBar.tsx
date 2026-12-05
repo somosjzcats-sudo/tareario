@@ -1,12 +1,16 @@
-export type Tab = 'hoy' | 'semana' | 'pendientes' | 'stats' | 'ajustes'
+export type Tab = 'hoy' | 'semana' | 'pendientes' | 'reunion' | 'habitos' | 'mas' | 'stats' | 'ajustes'
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
-  { id: 'hoy', label: 'Hoy', emoji: '📋' },
+  { id: 'hoy', label: 'Hoy', emoji: '☀️' },
   { id: 'semana', label: 'Semana', emoji: '🗓️' },
   { id: 'pendientes', label: 'Pendientes', emoji: '📌' },
-  { id: 'stats', label: 'Stats', emoji: '📊' },
-  { id: 'ajustes', label: 'Ajustes', emoji: '⚙️' },
+  { id: 'reunion', label: 'Reunión', emoji: '☕' },
+  { id: 'mas', label: 'Más', emoji: '✨' },
 ]
+
+/** Pestañas que viven dentro de «Más» en el móvil: la de Más se marca como
+ * activa cuando estás en cualquiera de ellas. */
+export const MORE_TABS: Tab[] = ['habitos', 'stats', 'ajustes']
 
 export default function NavBar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void }) {
   return (
@@ -15,7 +19,7 @@ export default function NavBar({ active, onChange }: { active: Tab; onChange: (t
       style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
     >
       {TABS.map((t) => {
-        const isActive = t.id === active
+        const isActive = t.id === active || (t.id === 'mas' && MORE_TABS.includes(active))
         return (
           <button
             key={t.id}

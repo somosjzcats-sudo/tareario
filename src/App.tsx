@@ -6,6 +6,9 @@ import Login from './components/Login'
 import TodayView from './components/TodayView'
 import WeekView from './components/WeekView'
 import PendientesView from './components/PendientesView'
+import ReunionView from './components/ReunionView'
+import HabitosView from './components/Habits'
+import MasView from './components/MasView'
 import StatsView from './components/StatsView'
 import SettingsView from './components/SettingsView'
 import { useProfile } from './context/ProfileContext'
@@ -69,6 +72,9 @@ export default function App() {
         {tab === 'hoy' && <TodayView onGoTo={setTab} />}
         {tab === 'semana' && <WeekView />}
         {tab === 'pendientes' && <PendientesView />}
+        {tab === 'reunion' && <ReunionView />}
+        {tab === 'habitos' && <HabitosView />}
+        {tab === 'mas' && <MasView onGoTo={setTab} />}
         {tab === 'stats' && <StatsView />}
         {tab === 'ajustes' && <SettingsView />}
       </div>

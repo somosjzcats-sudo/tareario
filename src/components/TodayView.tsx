@@ -8,12 +8,17 @@ import type { PersonId } from '../lib/types'
 import type { Tab } from './NavBar'
 import { useHome } from '../context/HomeContext'
 import { OneOffDetail, OneOffRow } from './PendientesView'
+import { HabitsBar } from './Habits'
+import { ActivityItem } from './Activities'
 
 export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}) {
   const { occurrences, tasksById, availabilityById, completeOccurrence, uncompleteOccurrence, reassignOccurrence, loading } = useData()
   const { me } = useProfile()
   const today = todayStr()
-  const { oneOffs } = useHome()
+  const { oneOffs, activities } = useHome()
+  const todaysActivities = activities
+    .filter((a) => a.date === today && (a.who === 'both' || a.who === me))
+    .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
   const [openOneOff, setOpenOneOff] = useState<string | null>(null)
   const myOpenOneOffs = oneOffs.filter((o) => o.assignedTo === me && o.status !== 'done')
   const dueOneOffs = myOpenOneOffs
@@ -63,6 +68,22 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
             />
           )}
         </div>
+      )}
+
+      {me && (
+        <section className="space-y-2 mb-6">
+          <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">🌱 Tus hábitos</h2>
+          <HabitsBar person={me} onManage={() => onGoTo?.('habitos')} />
+        </section>
+      )}
+
+      {todaysActivities.length > 0 && (
+        <section className="space-y-2 mb-6">
+          <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">📅 Agenda de hoy</h2>
+          <div className="md:grid md:grid-cols-2 md:gap-3 space-y-2 md:space-y-0">
+            {todaysActivities.map((a) => <ActivityItem key={a.id} activity={a} />)}
+          </div>
+        </section>
       )}
 
       {(dueOneOffs.length > 0 || otherOneOffs > 0) && (

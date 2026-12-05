@@ -4,10 +4,15 @@ import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import TaskCard from './TaskCard'
+import { useHome } from '../context/HomeContext'
+import { ActivityForm, ActivityItem } from './Activities'
+import { OneOffRow } from './PendientesView'
 
 export default function WeekView() {
   const { occurrences, tasksById, availabilityById, completeOccurrence, uncompleteOccurrence, reassignOccurrence } = useData()
   const { me } = useProfile()
+  const { activities, oneOffs } = useHome()
+  const [addingOn, setAddingOn] = useState<string | null>(null)
   const [weekOffset, setWeekOffset] = useState(0)
   const [openDay, setOpenDay] = useState<string | null>(format(new Date(), 'yyyy-MM-dd'))
 
@@ -47,6 +52,8 @@ export default function WeekView() {
           const minutesByPerson = { zaira: 0, jef: 0 }
           for (const o of items) minutesByPerson[o.assignedTo] += tasksById.get(o.taskId)?.minutes ?? 0
           const doneCount = items.filter((o) => o.status === 'done').length
+          const dayActs = activities.filter((a) => a.date === dateStr).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
+          const dayDue = oneOffs.filter((o) => o.dueDate === dateStr && o.status !== 'done')
 
           return (
             <div key={dateStr} className="rounded-xl border overflow-hidden" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
@@ -61,6 +68,8 @@ export default function WeekView() {
                   {weekend && <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: 'var(--color-surface-2)', color: 'var(--color-text-dim)' }}>fin de semana</span>}
                 </div>
                 <div className="flex items-center gap-2 text-[11px] text-[color:var(--color-text-dim)]">
+                  {dayActs.length > 0 && <span title="Actividades">📅 {dayActs.length}</span>}
+                  {dayDue.length > 0 && <span title="Puntuales">📌 {dayDue.length}</span>}
                   <span>{doneCount}/{items.length}</span>
                   <span style={{ color: PEOPLE_INFO.zaira.color }}>{minutesByPerson.zaira}m</span>
                   <span style={{ color: PEOPLE_INFO.jef.color }}>{minutesByPerson.jef}m</span>
@@ -69,6 +78,13 @@ export default function WeekView() {
               </button>
               {isOpen && (
                 <div className="px-2 pb-2 space-y-1.5">
+                  {dayActs.map((a) => <ActivityItem key={a.id} activity={a} />)}
+                  {dayDue.map((o) => <OneOffRow key={o.id} item={o} />)}
+                  {addingOn === dateStr ? (
+                    <ActivityForm defaultDate={dateStr} onDone={() => setAddingOn(null)} />
+                  ) : (
+                    <button onClick={() => setAddingOn(dateStr)} className="text-[11px] underline text-[color:var(--color-text-dim)] px-2">➕ Añadir actividad este día</button>
+                  )}
                   {items.length === 0 && <p className="text-xs text-[color:var(--color-text-dim)] italic px-2 pb-2">Sin tareas.</p>}
                   {items
                     .sort((a, b) => (a.assignedTo === b.assignedTo ? 0 : a.assignedTo === 'zaira' ? -1 : 1))

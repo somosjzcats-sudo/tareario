@@ -3,9 +3,11 @@ import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import { useAuth } from '../context/AuthContext'
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
-  { id: 'hoy', label: 'Hoy', emoji: '📋' },
+  { id: 'hoy', label: 'Hoy', emoji: '☀️' },
   { id: 'semana', label: 'Semana', emoji: '🗓️' },
   { id: 'pendientes', label: 'Pendientes', emoji: '📌' },
+  { id: 'reunion', label: 'Reunión', emoji: '☕' },
+  { id: 'habitos', label: 'Hábitos', emoji: '🌱' },
   { id: 'stats', label: 'Estadísticas', emoji: '📊' },
   { id: 'ajustes', label: 'Ajustes', emoji: '⚙️' },
 ]

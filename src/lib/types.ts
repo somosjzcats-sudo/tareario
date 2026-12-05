@@ -73,3 +73,78 @@ export interface OneOff {
   createdAt: string
   doneAt: string | null
 }
+
+/** Para quién es algo que pueden compartir los dos (hábitos, actividades). */
+export type Who = PersonId | 'both'
+
+/** Objetivo de un hábito: diario, X veces por semana, o una cantidad al mes
+ * (p.ej. leer 2 libros al mes: se va sumando, 1 de 2). */
+export type HabitTarget =
+  | { kind: 'daily' }
+  | { kind: 'weekly'; times: number }
+  | { kind: 'monthly'; amount: number; unit: string }
+
+export interface Habit {
+  id: string
+  name: string
+  emoji: string
+  who: Who
+  target: HabitTarget
+  archived: boolean
+  createdAt: string
+}
+
+/** Un check de un hábito: cada persona marca el suyo, aunque el hábito sea
+ * de los dos (uno puede cumplirlo y el otro no). id = habitId_persona_fecha */
+export interface HabitLog {
+  id: string
+  habitId: string
+  person: PersonId
+  date: string // YYYY-MM-DD
+  count: number
+}
+
+/** Actividad con día (y hora opcional): una cena, el dentista, un plan.
+ * Se marca con check y se le pueden poner notas si hubo algún problema. */
+export interface Activity {
+  id: string
+  title: string
+  date: string // YYYY-MM-DD
+  time: string | null // HH:mm
+  who: Who
+  done: boolean
+  notes: OneOffNote[]
+  createdAt: string
+}
+
+export type ImprovementStatus = 'trying' | 'works' | 'dropped'
+
+/** Mejora acordada en una retro. Sigue apareciendo en las reuniones
+ * siguientes hasta que se marca como que funciona o se descarta. */
+export interface Improvement {
+  id: string
+  text: string
+  status: ImprovementStatus
+  meetingId: string
+  createdAt: string
+  closedAt: string | null
+}
+
+export type RetroKind = 'good' | 'bad' | 'try'
+
+export interface RetroNote {
+  id: string
+  kind: RetroKind
+  text: string
+  author: PersonId
+}
+
+/** Una reunión semanal: su fecha, los días que planifica y su retro. */
+export interface Meeting {
+  id: string
+  date: string // YYYY-MM-DD (normalmente miércoles)
+  planStart: string
+  planEnd: string
+  retro: RetroNote[]
+  closedAt: string | null
+}

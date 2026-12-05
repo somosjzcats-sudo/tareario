@@ -184,7 +184,7 @@ export function OneOffRow({ item, selected, onClick }: { item: OneOff; selected?
   )
 }
 
-function NewOneOffForm({
+export function NewOneOffForm({
   defaultPerson,
   onCancel,
   onCreate,
