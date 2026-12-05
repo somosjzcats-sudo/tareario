@@ -29,7 +29,7 @@ function FreqBadge({ frequency }: { frequency: TaskDef['frequency'] }) {
   return (
     <span
       className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full shrink-0"
-      style={{ background: meta.color, color: '#0b1120' }}
+      style={{ background: meta.color, color: 'var(--color-on-accent)' }}
     >
       <span aria-hidden>{meta.icon}</span>
       {meta.label}
@@ -188,7 +188,7 @@ export default function SettingsView() {
     <div className="px-4 md:px-8 pt-4 md:pt-8 pb-24 md:pb-10 max-w-md md:max-w-5xl mx-auto">
       <header className="mb-4 flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">Ajustes</h1>
+          <h1 className="text-xl font-semibold">Ajustes ⚙️</h1>
           <p className="text-xs text-[color:var(--color-text-dim)]">Catálogo de tareas, minutos y reparto</p>
         </div>
         <button
@@ -198,7 +198,7 @@ export default function SettingsView() {
             setSaveError(null)
           }}
           className="text-sm font-semibold px-3 py-2 rounded-lg shrink-0"
-          style={{ background: 'var(--color-accent)', color: '#0b1120' }}
+          style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
         >
           + Nueva tarea
         </button>
@@ -222,7 +222,7 @@ export default function SettingsView() {
                 style={{
                   borderColor: PEOPLE_INFO[id].color,
                   background: me === id ? PEOPLE_INFO[id].color : 'transparent',
-                  color: me === id ? '#0b1120' : PEOPLE_INFO[id].color,
+                  color: me === id ? 'var(--color-on-accent)' : PEOPLE_INFO[id].color,
                 }}
               >
                 {PEOPLE_INFO[id].name}
@@ -326,7 +326,7 @@ export default function SettingsView() {
             onClick={handleAddVacation}
             disabled={vacBusy}
             className="text-xs font-semibold px-3 py-2 rounded-lg shrink-0"
-            style={{ background: 'var(--color-accent)', color: '#0b1120' }}
+            style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
           >
             + Añadir
           </button>
@@ -379,7 +379,7 @@ export default function SettingsView() {
                 className="text-[11px] px-2.5 py-1.5 rounded-full font-medium inline-flex items-center gap-1"
                 style={{
                   background: filterFreq === f ? (f === 'all' ? 'var(--color-accent)' : FREQ_META[f].color) : 'var(--color-surface-2)',
-                  color: filterFreq === f ? '#0b1120' : 'var(--color-text-dim)',
+                  color: filterFreq === f ? 'var(--color-on-accent)' : 'var(--color-text-dim)',
                 }}
               >
                 {f === 'all' ? 'Todas' : <>{FREQ_META[f].icon} {FREQ_META[f].label}</>}
@@ -394,7 +394,7 @@ export default function SettingsView() {
                 className="text-[11px] px-2.5 py-1.5 rounded-full font-medium"
                 style={{
                   background: filterActiveState === s ? 'var(--color-accent)' : 'var(--color-surface-2)',
-                  color: filterActiveState === s ? '#0b1120' : 'var(--color-text-dim)',
+                  color: filterActiveState === s ? 'var(--color-on-accent)' : 'var(--color-text-dim)',
                 }}
               >
                 {s === 'all' ? 'Todas' : s === 'active' ? 'Activas' : 'Pausadas'}
@@ -444,7 +444,7 @@ export default function SettingsView() {
                         onClick={() => handleToggleActive(t)}
                         disabled={busy}
                         className="text-[11px] px-2 py-0.5 rounded-full"
-                        style={{ background: t.active ? 'var(--color-accent)' : 'var(--color-surface-2)', color: t.active ? '#0b1120' : 'var(--color-text-dim)' }}
+                        style={{ background: t.active ? 'var(--color-accent)' : 'var(--color-surface-2)', color: t.active ? 'var(--color-on-accent)' : 'var(--color-text-dim)' }}
                       >
                         {t.active ? 'Activa' : 'Pausada'}
                       </button>
@@ -469,6 +469,11 @@ export default function SettingsView() {
                     {t.timesPerPeriod > 1 && <span>×{t.timesPerPeriod}/periodo</span>}
                     <span>{t.minutes} min</span>
                     {fixedDayLabel(t) && <span>{fixedDayLabel(t)}</span>}
+                    {t.fixedPerson && (
+                      <span style={{ color: t.fixedPerson === 'zaira' ? 'var(--color-zaira)' : 'var(--color-jef)' }}>
+                        {t.fixedPerson === 'zaira' ? '💗 siempre Zaira' : '💙 siempre Jef'}
+                      </span>
+                    )}
                   </div>
                 </div>
               ),

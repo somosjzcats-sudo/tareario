@@ -60,7 +60,7 @@ export default function Login() {
           type="submit"
           disabled={busy}
           className="w-full rounded-xl py-2.5 text-sm font-semibold"
-          style={{ background: 'var(--color-accent)', color: '#0b1120' }}
+          style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
         >
           {busy ? 'Entrando…' : 'Entrar'}
         </button>

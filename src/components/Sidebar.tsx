@@ -3,8 +3,12 @@ import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import { useAuth } from '../context/AuthContext'
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
-  { id: 'hoy', label: 'Hoy', emoji: '📋' },
+  { id: 'hoy', label: 'Hoy', emoji: '☀️' },
   { id: 'semana', label: 'Semana', emoji: '🗓️' },
+  { id: 'pendientes', label: 'Pendientes', emoji: '📌' },
+  { id: 'compra', label: 'Compra', emoji: '🛒' },
+  { id: 'reunion', label: 'Reunión', emoji: '☕' },
+  { id: 'habitos', label: 'Hábitos', emoji: '🌱' },
   { id: 'stats', label: 'Estadísticas', emoji: '📊' },
   { id: 'ajustes', label: 'Ajustes', emoji: '⚙️' },
 ]
@@ -32,7 +36,7 @@ export default function Sidebar({ active, onChange }: { active: Tab; onChange: (
               onClick={() => onChange(t.id)}
               className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-sm text-left transition"
               style={{
-                background: isActive ? 'var(--color-surface-2)' : 'transparent',
+                background: isActive ? 'var(--color-accent-soft)' : 'transparent',
                 color: isActive ? 'var(--color-accent)' : 'var(--color-text-dim)',
                 fontWeight: isActive ? 600 : 400,
               }}
@@ -48,7 +52,7 @@ export default function Sidebar({ active, onChange }: { active: Tab; onChange: (
         <div className="mt-auto flex items-center gap-2 px-1 pt-4 border-t" style={{ borderColor: 'var(--color-border)' }}>
           <span
             className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-            style={{ background: PEOPLE_INFO[me].color, color: '#0b1120' }}
+            style={{ background: PEOPLE_INFO[me].color, color: 'var(--color-on-accent)' }}
           >
             {PEOPLE_INFO[me].name.slice(0, 1)}
           </span>

@@ -1,5 +1,5 @@
 import { supabase, supabaseConfigured } from './supabase'
-import type { Occurrence, TaskDef } from './types'
+import type { Occurrence, PersonId, TaskDef } from './types'
 import type { VacationRange } from './availability'
 import { TASKS as SEED_TASKS } from '../data/tasks'
 
@@ -23,6 +23,7 @@ const LS_TASKS = 'tareario:tasks'
 const LS_OCC = 'tareario:occurrences'
 const LS_VACATIONS = 'tareario:vacations'
 const LS_STATS_START = 'tareario:statsStartDate'
+const LS_FIXED_INIT = 'tareario:fixedPeopleInit'
 
 function readLS<T>(key: string, fallback: T): T {
   try {
@@ -43,9 +44,14 @@ function writeLS<T>(key: string, value: T) {
 class LocalStore implements Store {
   async getTasks() {
     const existing = readLS<TaskDef[] | null>(LS_TASKS, null)
-    if (existing && existing.length) return existing
-    writeLS(LS_TASKS, SEED_TASKS)
-    return SEED_TASKS
+    let tasks = existing && existing.length ? existing : SEED_TASKS
+    if (!readLS<boolean>(LS_FIXED_INIT, false)) {
+      const map = defaultFixedPeople(tasks)
+      tasks = tasks.map((t) => (map[t.id] ? { ...t, fixedPerson: map[t.id] } : t))
+      writeLS(LS_FIXED_INIT, true)
+    }
+    writeLS(LS_TASKS, tasks)
+    return tasks
   }
   async saveTasks(tasks: TaskDef[]) {
     writeLS(LS_TASKS, tasks)
@@ -87,6 +93,21 @@ class LocalStore implements Store {
   async saveStatsStartDate(date: string | null) {
     writeLS(LS_STATS_START, date)
   }
+}
+
+// ---------------- Tareas fijas por persona ----------------
+
+/** Tareas que se fijan a una persona la primera vez que se carga la app con
+ * esta función (lo acordado: la cama siempre para Jef y el baño diario
+ * siempre para Zaira). Después se cambian desde Ajustes. */
+export function defaultFixedPeople(tasks: TaskDef[]): Record<string, PersonId> {
+  const map: Record<string, PersonId> = {}
+  for (const t of tasks) {
+    if (t.frequency !== 'daily') continue
+    if (t.room === 'Habitación' && t.title === 'Cama') map[t.id] = 'jef'
+    else if (t.room === 'Baño') map[t.id] = 'zaira'
+  }
+  return map
 }
 
 // ---------------- Supabase ----------------
@@ -160,15 +181,31 @@ class SupabaseStore implements Store {
   async getTasks() {
     const { data, error } = await supabase.from('tasks').select('*')
     if (error) throw error
+    let tasks: TaskDef[]
     if (!data || data.length === 0) {
-      await this.saveTasks(SEED_TASKS)
-      return SEED_TASKS
+      await supabase.from('tasks').upsert(SEED_TASKS.map(toDbTask))
+      tasks = SEED_TASKS
+    } else {
+      tasks = data.map(fromDbTask)
     }
-    return data.map(fromDbTask)
+    // La persona fija de cada tarea se guarda aparte, en app_config, para no
+    // tener que cambiar el esquema de la tabla tasks.
+    const fixed = await supabase.from('app_config').select('value').eq('key', 'task_fixed_people').maybeSingle()
+    if (fixed.error) throw fixed.error
+    let map = fixed.data?.value as Record<string, PersonId> | undefined
+    if (!map) {
+      map = defaultFixedPeople(tasks)
+      await supabase.from('app_config').upsert({ key: 'task_fixed_people', value: map })
+    }
+    return tasks.map((t) => (map![t.id] ? { ...t, fixedPerson: map![t.id] } : { ...t, fixedPerson: undefined }))
   }
   async saveTasks(tasks: TaskDef[]) {
     const { error } = await supabase.from('tasks').upsert(tasks.map(toDbTask))
     if (error) throw error
+    const map: Record<string, PersonId> = {}
+    for (const t of tasks) if (t.fixedPerson) map[t.id] = t.fixedPerson
+    const res = await supabase.from('app_config').upsert({ key: 'task_fixed_people', value: map })
+    if (res.error) throw res.error
   }
   async deleteTask(id: string) {
     // occurrences se borran en cascada por la FK definida en supabase/schema.sql

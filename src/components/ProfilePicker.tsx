@@ -24,7 +24,7 @@ export default function ProfilePicker() {
             >
               <span
                 className="w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold"
-                style={{ background: p.color, color: '#0b1120' }}
+                style={{ background: p.color, color: 'var(--color-on-accent)' }}
               >
                 {p.name.slice(0, 1)}
               </span>

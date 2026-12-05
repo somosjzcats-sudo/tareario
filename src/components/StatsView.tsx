@@ -73,7 +73,7 @@ export default function StatsView() {
     <div className="px-4 md:px-8 pt-4 md:pt-8 pb-24 md:pb-10 max-w-md md:max-w-3xl mx-auto">
       <header className="mb-4 flex items-start justify-between gap-3 flex-wrap">
         <div>
-          <h1 className="text-xl font-semibold">Estadísticas</h1>
+          <h1 className="text-xl font-semibold">Estadísticas 📊</h1>
           <p className="text-xs text-[color:var(--color-text-dim)]">Constancia y reparto entre los dos</p>
         </div>
         <button

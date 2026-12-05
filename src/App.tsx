@@ -5,11 +5,21 @@ import ProfilePicker from './components/ProfilePicker'
 import Login from './components/Login'
 import TodayView from './components/TodayView'
 import WeekView from './components/WeekView'
+import PendientesView from './components/PendientesView'
+import ReunionView from './components/ReunionView'
+import HabitosView from './components/Habits'
+import MasView from './components/MasView'
+import CompraView, { MenuMeetingStep } from './components/CompraView'
+import type { MeetingStep } from './components/ReunionView'
 import StatsView from './components/StatsView'
 import SettingsView from './components/SettingsView'
 import { useProfile } from './context/ProfileContext'
 import { useData } from './context/DataContext'
 import { useAuth } from './context/AuthContext'
+
+const MEETING_EXTRA_STEPS: MeetingStep[] = [
+  { id: 'menu', name: 'Menú', emoji: '🍽️', minutes: 8, render: (m) => <MenuMeetingStep from={m.planStart} to={m.planEnd} /> },
+]
 
 function Spinner() {
   return (
@@ -61,12 +71,17 @@ export default function App() {
       <Sidebar active={tab} onChange={setTab} />
       <div className="md:pl-56">
         {error && (
-          <div className="px-4 py-2 text-xs text-center" style={{ background: 'var(--color-danger)', color: '#0b1120' }}>
+          <div className="px-4 py-2 text-xs text-center" style={{ background: 'var(--color-danger)', color: 'var(--color-on-accent)' }}>
             Error cargando datos: {error}
           </div>
         )}
-        {tab === 'hoy' && <TodayView />}
+        {tab === 'hoy' && <TodayView onGoTo={setTab} />}
         {tab === 'semana' && <WeekView />}
+        {tab === 'pendientes' && <PendientesView />}
+        {tab === 'compra' && <CompraView />}
+        {tab === 'reunion' && <ReunionView extraSteps={MEETING_EXTRA_STEPS} />}
+        {tab === 'habitos' && <HabitosView />}
+        {tab === 'mas' && <MasView onGoTo={setTab} />}
         {tab === 'stats' && <StatsView />}
         {tab === 'ajustes' && <SettingsView />}
       </div>

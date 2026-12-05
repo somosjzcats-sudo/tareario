@@ -125,6 +125,7 @@ interface Placement {
   date: string
   minutes: number
   room: string
+  fixedPerson?: PersonId
 }
 
 interface BuildOptions {
@@ -165,7 +166,7 @@ function buildPlacements(tasks: TaskDef[], opts: BuildOptions): Placement[] {
     const key = `${task.id}_${dateStr}`
     if (opts.existingKeys.has(key) || seen.has(key)) return
     seen.add(key)
-    placements.push({ taskId: task.id, date: dateStr, minutes: task.minutes, room: task.room })
+    placements.push({ taskId: task.id, date: dateStr, minutes: task.minutes, room: task.room, fixedPerson: task.fixedPerson })
   }
 
   const days = eachDayOfInterval({ start: opts.start, end: opts.end })
@@ -298,7 +299,23 @@ export function generateOccurrences(tasks: TaskDef[], opts: GenerateOptions): Dr
       return sumB - sumA || a[0].localeCompare(b[0])
     })
 
-    for (const [, groupPlacements] of roomGroups) {
+    // Tareas fijas por persona: van siempre a su persona. Si una sala tiene
+    // alguna tarea fija ese día, el resto de tareas de esa sala ese día se
+    // van con ella (regla de "misma sala, misma persona"). Estos grupos se
+    // asignan primero, y los libres equilibran después los minutos.
+    const anchored = roomGroups.filter(([, g]) => g.some((p) => p.fixedPerson))
+    const free = roomGroups.filter(([, g]) => !g.some((p) => p.fixedPerson))
+
+    for (const [, groupPlacements] of anchored) {
+      const anchor = groupPlacements.find((p) => p.fixedPerson)!.fixedPerson!
+      for (const p of groupPlacements) {
+        const assignedTo = p.fixedPerson ?? anchor
+        weekTotals[assignedTo] += p.minutes
+        draft.push({ id: `${p.taskId}_${p.date}`, taskId: p.taskId, date: p.date, assignedTo, minutes: p.minutes })
+      }
+    }
+
+    for (const [, groupPlacements] of free) {
       const assignedTo = pickPerson()
       const groupMinutes = groupPlacements.reduce((s, p) => s + p.minutes, 0)
       weekTotals[assignedTo] += groupMinutes

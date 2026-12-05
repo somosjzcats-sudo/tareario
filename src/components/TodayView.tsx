@@ -1,15 +1,31 @@
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useData, todayStr } from '../context/DataContext'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import TaskCard from './TaskCard'
 import type { PersonId } from '../lib/types'
+import type { Tab } from './NavBar'
+import { useHome } from '../context/HomeContext'
+import { OneOffDetail, OneOffRow } from './PendientesView'
+import { HabitsBar } from './Habits'
+import { ActivityItem } from './Activities'
+import { MealLine } from './Menu'
 
-export default function TodayView() {
+export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}) {
   const { occurrences, tasksById, availabilityById, completeOccurrence, uncompleteOccurrence, reassignOccurrence, loading } = useData()
   const { me } = useProfile()
   const today = todayStr()
+  const { oneOffs, activities } = useHome()
+  const todaysActivities = activities
+    .filter((a) => a.date === today && (a.who === 'both' || a.who === me))
+    .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
+  const [openOneOff, setOpenOneOff] = useState<string | null>(null)
+  const myOpenOneOffs = oneOffs.filter((o) => o.assignedTo === me && o.status !== 'done')
+  const dueOneOffs = myOpenOneOffs
+    .filter((o) => o.dueDate && o.dueDate <= today)
+    .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))
+  const otherOneOffs = myOpenOneOffs.length - dueOneOffs.length
 
   const todays = useMemo(() => occurrences.filter((o) => o.date === today), [occurrences, today])
 
@@ -33,8 +49,8 @@ export default function TodayView() {
   return (
     <div className="px-4 md:px-8 pt-4 md:pt-8 pb-24 md:pb-10 max-w-md md:max-w-4xl mx-auto">
       <header className="mb-4">
-        <p className="text-xs text-[color:var(--color-text-dim)] capitalize">{dateLabel}</p>
-        <h1 className="text-xl font-semibold">Hoy</h1>
+        <p className="text-xs text-[color:var(--color-text-dim)] first-letter:uppercase">{dateLabel}</p>
+        <h1 className="text-xl font-semibold">{me ? `¡Hola, ${PEOPLE_INFO[me].name}! ☀️` : 'Hoy ☀️'}</h1>
       </header>
 
       {loading && <p className="text-sm text-[color:var(--color-text-dim)]">Cargando…</p>}
@@ -55,9 +71,47 @@ export default function TodayView() {
         </div>
       )}
 
+      <div className="mb-5 md:max-w-md"><MealLine date={today} big /></div>
+
+      {me && (
+        <section className="space-y-2 mb-6">
+          <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">🌱 Tus hábitos</h2>
+          <HabitsBar person={me} onManage={() => onGoTo?.('habitos')} />
+        </section>
+      )}
+
+      {todaysActivities.length > 0 && (
+        <section className="space-y-2 mb-6">
+          <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">📅 Agenda de hoy</h2>
+          <div className="md:grid md:grid-cols-2 md:gap-3 space-y-2 md:space-y-0">
+            {todaysActivities.map((a) => <ActivityItem key={a.id} activity={a} />)}
+          </div>
+        </section>
+      )}
+
+      {(dueOneOffs.length > 0 || otherOneOffs > 0) && (
+        <section className="space-y-2 mb-6">
+          <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">📌 Tus puntuales para hoy</h2>
+          {dueOneOffs.length === 0 && <EmptyNote text="Ninguna puntual vence hoy." />}
+          <div className="md:grid md:grid-cols-2 md:gap-3 space-y-2 md:space-y-0">
+            {dueOneOffs.map((o) => (
+              <div key={o.id} className="space-y-2">
+                <OneOffRow item={o} selected={openOneOff === o.id} onClick={() => setOpenOneOff(openOneOff === o.id ? null : o.id)} />
+                {openOneOff === o.id && <OneOffDetail item={o} onDeleted={() => setOpenOneOff(null)} />}
+              </div>
+            ))}
+          </div>
+          {otherOneOffs > 0 && (
+            <button onClick={() => onGoTo?.('pendientes')} className="text-xs font-medium underline" style={{ color: 'var(--color-accent)' }}>
+              {otherOneOffs === 1 ? '1 puntual más abierta' : `${otherOneOffs} puntuales más abiertas`} en Pendientes →
+            </button>
+          )}
+        </section>
+      )}
+
       <div className="md:grid md:grid-cols-2 md:gap-6 md:items-start">
       <section className="space-y-2 mb-6">
-        <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">Tus tareas</h2>
+        <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">🧹 Tus tareas</h2>
         {mine.length === 0 && <EmptyNote text="Nada asignado a ti hoy. 🎉" />}
         {mine
           .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'))
@@ -80,7 +134,7 @@ export default function TodayView() {
 
       <section className="space-y-2">
         <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">
-          Tareas de {partnerId ? PEOPLE_INFO[partnerId].name : 'la otra persona'}
+          {partnerId === 'jef' ? '💙' : '💗'} Tareas de {partnerId ? PEOPLE_INFO[partnerId].name : 'la otra persona'}
         </h2>
         {theirs.length === 0 && <EmptyNote text="Sin tareas asignadas hoy." />}
         {theirs
@@ -111,7 +165,7 @@ function SummaryCard({ title, color, done, total, minutesDone, minutes }: { titl
   return (
     <div className="rounded-xl border p-3" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <div className="flex items-center justify-between mb-1">
-        <span className="text-xs font-medium" style={{ color }}>{title}</span>
+        <span className="text-xs font-bold" style={{ color }}>{pct === 100 && total > 0 ? '🎉 ' : ''}{title}</span>
         <span className="text-xs text-[color:var(--color-text-dim)]">{done}/{total}</span>
       </div>
       <div className="h-1.5 rounded-full mb-1.5" style={{ background: 'var(--color-surface-2)' }}>
