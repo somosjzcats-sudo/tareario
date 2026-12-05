@@ -247,7 +247,7 @@ export default function TaskEditor({ task, knownRooms, onCancel, onSave, onDelet
           <button
             onClick={handleSave}
             className="text-xs font-semibold px-3 py-1.5 rounded-lg"
-            style={{ background: 'var(--color-accent)', color: '#0b1120' }}
+            style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
           >
             {isNew ? 'Crear tarea' : 'Guardar'}
           </button>

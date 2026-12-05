@@ -62,7 +62,7 @@ export default function PendientesView() {
         <button
           onClick={() => setCreating((c) => !c)}
           className="text-sm font-semibold px-4 py-2 rounded-lg"
-          style={{ background: 'var(--color-accent)', color: '#0b1120' }}
+          style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
         >
           {creating ? 'Cerrar' : '➕ Nueva puntual'}
         </button>
@@ -159,7 +159,7 @@ export function OneOffRow({ item, selected, onClick }: { item: OneOff; selected?
       className="w-full text-left rounded-xl border px-3 py-2.5 flex items-start gap-3 transition"
       style={{ background: 'var(--color-surface)', borderColor: selected ? 'var(--color-text)' : 'var(--color-border)' }}
     >
-      <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5" style={{ background: person.color, color: '#0b1120' }}>
+      <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5" style={{ background: person.color, color: 'var(--color-on-accent)' }}>
         {person.name.slice(0, 1)}
       </span>
       <span className="flex-1 min-w-0">
@@ -235,7 +235,7 @@ export function NewOneOffForm({
         <button type="button" onClick={onCancel} className="text-sm px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-surface)' }}>
           Cancelar
         </button>
-        <button type="submit" disabled={saving} className="text-sm font-semibold px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-accent)', color: '#0b1120' }}>
+        <button type="submit" disabled={saving} className="text-sm font-semibold px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
           {saving ? 'Guardando…' : 'Crear'}
         </button>
       </div>
@@ -287,7 +287,7 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
                 })
               }
               className="text-xs font-semibold px-3 py-1.5 rounded-lg"
-              style={{ background: 'var(--color-accent)', color: '#0b1120' }}
+              style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
             >
               Guardar
             </button>
@@ -356,7 +356,7 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
             Nueva nota de avance
             <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="p.ej. pedido hecho, llega el martes" className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)] resize-y" style={inputStyle} />
           </label>
-          <button type="submit" className="text-sm font-semibold px-3 py-2 rounded-lg" style={{ background: 'var(--color-accent)', color: '#0b1120' }}>
+          <button type="submit" className="text-sm font-semibold px-3 py-2 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
             Añadir
           </button>
         </form>
@@ -372,7 +372,7 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
             <button
               onClick={() => run(async () => { await deleteOneOff(item.id); onDeleted?.() })}
               className="px-2 py-1 rounded-md font-semibold"
-              style={{ background: 'var(--color-danger)', color: '#0b1120' }}
+              style={{ background: 'var(--color-danger)', color: 'var(--color-on-accent)' }}
             >
               Sí, borrar
             </button>

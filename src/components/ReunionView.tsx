@@ -62,7 +62,7 @@ export default function ReunionView({ extraSteps = [] }: { extraSteps?: MeetingS
     <div className="px-4 md:px-8 pt-4 md:pt-8 pb-24 md:pb-10 max-w-md md:max-w-6xl mx-auto">
       <header className="mb-4 flex items-end justify-between gap-3 flex-wrap">
         <div>
-          <p className="text-xs text-[color:var(--color-text-dim)] capitalize">
+          <p className="text-xs text-[color:var(--color-text-dim)] first-letter:uppercase">
             {current ? `${dayLabel(current.date)} · planificamos del ${format(parseISO(current.planStart), 'd')} al ${format(parseISO(current.planEnd), "d 'de' MMMM", { locale: es })}` : 'Reunión semanal'}
           </p>
           <h1 className="text-xl font-semibold">Nuestra reunión ☕</h1>
@@ -85,7 +85,7 @@ export default function ReunionView({ extraSteps = [] }: { extraSteps?: MeetingS
           <button
             onClick={() => void saveMeeting({ id: newId('m'), date: today, ...planRangeFor(today), retro: [], closedAt: null })}
             className="text-sm font-semibold px-5 py-2.5 rounded-lg"
-            style={{ background: 'var(--color-accent)', color: '#0b1120' }}
+            style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}
           >
             Empezar la reunión de hoy
           </button>
@@ -382,7 +382,7 @@ function SplitStep({ meeting, onClose }: { meeting: Meeting; onClose: () => Prom
       <div className="rounded-xl p-4 flex items-center justify-between gap-3 flex-wrap" style={{ background: 'color-mix(in srgb, var(--color-accent) 16%, transparent)' }}>
         <span className="text-base font-medium">{meeting.closedAt ? '🎉 ¡Reunión cerrada! Todo está ya en Hoy y en Semana.' : '¿Todo listo para estos días? ✨'}</span>
         {!meeting.closedAt && (
-          <button onClick={() => void onClose()} className="text-sm font-semibold px-4 py-2 rounded-lg" style={{ background: 'var(--color-accent)', color: '#0b1120' }}>
+          <button onClick={() => void onClose()} className="text-sm font-semibold px-4 py-2 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
             Cerrar la reunión
           </button>
         )}

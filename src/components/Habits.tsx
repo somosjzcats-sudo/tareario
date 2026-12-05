@@ -74,7 +74,7 @@ export default function HabitosView() {
           <p className="text-xs text-[color:var(--color-text-dim)]">Lo que queréis cuidar</p>
           <h1 className="text-xl font-semibold">Hábitos 🌱</h1>
         </div>
-        <button onClick={() => setEditing('new')} className="text-sm font-semibold px-4 py-2 rounded-lg" style={{ background: 'var(--color-accent)', color: '#0b1120' }}>
+        <button onClick={() => setEditing('new')} className="text-sm font-semibold px-4 py-2 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
           ➕ Nuevo hábito
         </button>
       </header>
@@ -228,13 +228,13 @@ function HabitForm({ habit, onCancel, onSave, onDelete }: { habit: Habit | null;
             <span className="flex items-center gap-2 text-xs mr-auto">
               ¿Borrar «{habit?.name}»?
               <button onClick={() => setConfirmDelete(false)} className="px-2 py-1 rounded-md" style={{ background: 'var(--color-surface)' }}>No</button>
-              <button onClick={() => void onDelete()} className="px-2 py-1 rounded-md font-semibold" style={{ background: 'var(--color-danger)', color: '#0b1120' }}>Sí, borrar</button>
+              <button onClick={() => void onDelete()} className="px-2 py-1 rounded-md font-semibold" style={{ background: 'var(--color-danger)', color: 'var(--color-on-accent)' }}>Sí, borrar</button>
             </span>
           ) : (
             <button onClick={() => setConfirmDelete(true)} className="text-xs underline text-[color:var(--color-text-dim)] mr-auto">🗑️ Borrar</button>
           ))}
         <button onClick={onCancel} className="text-sm px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-surface)' }}>Cancelar</button>
-        <button onClick={() => void save()} className="text-sm font-semibold px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-accent)', color: '#0b1120' }}>Guardar</button>
+        <button onClick={() => void save()} className="text-sm font-semibold px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Guardar</button>
       </div>
     </div>
   )

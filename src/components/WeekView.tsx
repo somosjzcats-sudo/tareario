@@ -7,11 +7,13 @@ import TaskCard from './TaskCard'
 import { useHome } from '../context/HomeContext'
 import { ActivityForm, ActivityItem } from './Activities'
 import { OneOffRow } from './PendientesView'
+import { mealText, MealLine, useRecipesById } from './Menu'
 
 export default function WeekView() {
   const { occurrences, tasksById, availabilityById, completeOccurrence, uncompleteOccurrence, reassignOccurrence } = useData()
   const { me } = useProfile()
-  const { activities, oneOffs } = useHome()
+  const { activities, oneOffs, menu } = useHome()
+  const recipesById = useRecipesById()
   const [addingOn, setAddingOn] = useState<string | null>(null)
   const [weekOffset, setWeekOffset] = useState(0)
   const [openDay, setOpenDay] = useState<string | null>(format(new Date(), 'yyyy-MM-dd'))
@@ -68,6 +70,7 @@ export default function WeekView() {
                   {weekend && <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ background: 'var(--color-surface-2)', color: 'var(--color-text-dim)' }}>fin de semana</span>}
                 </div>
                 <div className="flex items-center gap-2 text-[11px] text-[color:var(--color-text-dim)]">
+                  {(() => { const t = mealText(menu.find((m) => m.date === dateStr), recipesById); return t ? <span title={t.text} className="text-sm">{t.emoji}</span> : null })()}
                   {dayActs.length > 0 && <span title="Actividades">📅 {dayActs.length}</span>}
                   {dayDue.length > 0 && <span title="Puntuales">📌 {dayDue.length}</span>}
                   <span>{doneCount}/{items.length}</span>
@@ -78,6 +81,7 @@ export default function WeekView() {
               </button>
               {isOpen && (
                 <div className="px-2 pb-2 space-y-1.5">
+                  <MealLine date={dateStr} />
                   {dayActs.map((a) => <ActivityItem key={a.id} activity={a} />)}
                   {dayDue.map((o) => <OneOffRow key={o.id} item={o} />)}
                   {addingOn === dateStr ? (

@@ -32,7 +32,7 @@ export function ActivityItem({ activity, showDate }: { activity: Activity; showD
           aria-pressed={a.done}
           aria-label={a.done ? `Desmarcar ${a.title}` : `Marcar ${a.title} como hecha`}
           className="w-7 h-7 rounded-full shrink-0 flex items-center justify-center text-sm"
-          style={{ border: `2px solid ${whoColor(a.who)}`, background: a.done ? whoColor(a.who) : 'transparent', color: '#0b1120' }}
+          style={{ border: `2px solid ${whoColor(a.who)}`, background: a.done ? whoColor(a.who) : 'transparent', color: 'var(--color-on-accent)' }}
         >
           {a.done ? '✓' : ''}
         </button>
@@ -63,14 +63,14 @@ export function ActivityItem({ activity, showDate }: { activity: Activity; showD
             className="flex gap-2"
           >
             <input value={note} onChange={(e) => setNote(e.target.value)} aria-label="Nota" placeholder="¿Algún problema? Déjalo anotado" className="flex-1 rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
-            <button type="submit" className="text-xs font-semibold px-3 rounded-lg" style={{ background: 'var(--color-accent)', color: '#0b1120' }}>Añadir</button>
+            <button type="submit" className="text-xs font-semibold px-3 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>Añadir</button>
           </form>
           <div className="text-right">
             {confirmDelete ? (
               <span className="text-xs inline-flex gap-2 items-center">
                 ¿Borrar «{a.title}»?
                 <button onClick={() => setConfirmDelete(false)} className="px-2 py-1 rounded-md" style={{ background: 'var(--color-surface-2)' }}>No</button>
-                <button onClick={() => void deleteActivity(a.id)} className="px-2 py-1 rounded-md font-semibold" style={{ background: 'var(--color-danger)', color: '#0b1120' }}>Sí, borrar</button>
+                <button onClick={() => void deleteActivity(a.id)} className="px-2 py-1 rounded-md font-semibold" style={{ background: 'var(--color-danger)', color: 'var(--color-on-accent)' }}>Sí, borrar</button>
               </span>
             ) : (
               <button onClick={() => setConfirmDelete(true)} className="text-[11px] underline text-[color:var(--color-text-dim)]">🗑️ Borrar actividad</button>
@@ -129,7 +129,7 @@ export function ActivityForm({ defaultDate, minDate, maxDate, onDone }: { defaul
           <option value="jef">Jef</option>
         </select>
       </label>
-      <button type="submit" className="text-sm font-semibold px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-accent)', color: '#0b1120' }}>
+      <button type="submit" className="text-sm font-semibold px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
         ➕ Añadir
       </button>
       {err && <p className="col-span-2 md:col-span-5 text-xs" style={{ color: 'var(--color-danger)' }}>{err}</p>}

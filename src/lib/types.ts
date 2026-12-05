@@ -148,3 +148,62 @@ export interface Meeting {
   retro: RetroNote[]
   closedAt: string | null
 }
+
+// ── Fase 3: menú, recetas, congelador y compra ──────────────────────
+
+export interface Ingredient {
+  name: string
+  /** Cantidad libre («500 g», «2»), opcional. */
+  qty: string | null
+  /** Supermercado donde se compra (Mercadona, Lidl…). */
+  shop: string
+}
+
+export interface Recipe {
+  id: string
+  name: string
+  emoji: string
+  /** Para cuántas comidas da. Más de 1 = batchcooking: lo que sobra va al congelador. */
+  servings: number
+  ingredients: Ingredient[]
+  notes: string
+  createdAt: string
+}
+
+/** cook = se cocina una receta · tupper = se come del congelador ·
+ * free = algo apuntado a mano (sin receta) · out = comemos fuera. */
+export type MealKind = 'cook' | 'tupper' | 'free' | 'out'
+
+export interface MenuDay {
+  /** La fecha (yyyy-MM-dd): hay como mucho una comida por día. */
+  id: string
+  date: string
+  kind: MealKind
+  recipeId: string | null
+  /** Texto para «free» u «out». */
+  text: string | null
+  /** De qué tupper del congelador sale (kind = tupper). */
+  freezerId: string | null
+}
+
+export interface FreezerItem {
+  id: string
+  recipeId: string | null
+  name: string
+  emoji: string
+  portions: number
+  /** Día del menú en que se cocinó (si vino de ahí). */
+  fromDay: string | null
+  addedAt: string
+}
+
+export interface ShoppingItem {
+  id: string
+  name: string
+  qty: string | null
+  shop: string
+  bought: boolean
+  /** Recetas de las que sale (para mostrarlo en la lista). */
+  from: string[]
+  addedAt: string
+}
