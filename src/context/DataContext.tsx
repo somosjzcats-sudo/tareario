@@ -62,7 +62,7 @@ interface DataCtx {
   saveTasks: (tasks: TaskDef[]) => Promise<void>
   upsertTask: (task: TaskDef) => Promise<void>
   deleteTask: (id: string) => Promise<void>
-  regenerateFuture: () => Promise<void>
+  regenerateFuture: (nextTasks?: TaskDef[]) => Promise<void>
   addVacation: (v: VacationRange) => Promise<void>
   removeVacation: (id: string) => Promise<void>
   /** Reinicia los contadores/estadísticas para que solo cuenten desde esta
@@ -376,12 +376,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
    * reparto de HOY nunca se toca —incluidas las tareas de hoy ya marcadas
    * como hechas por adelantado—, para no trastocar lo que ya está en marcha;
    * solo se borran y regeneran las pendientes de mañana en adelante. */
-  const regenerateFuture = useCallback(async () => {
+  const regenerateFuture = useCallback(async (nextTasks?: TaskDef[]) => {
     const today = todayStr()
     const toDelete = occurrences.filter((o) => o.status === 'pending' && o.date > today).map((o) => o.id)
     if (toDelete.length > 0) await store.deleteOccurrences(toDelete)
+    // Las tareas fijas de hoy que aún están pendientes sí se pasan a su
+    // persona: el resto de hoy no se toca.
+    for (const o of occurrences) {
+      if (o.status !== 'pending' || o.date !== today) continue
+      const fixed = (nextTasks ?? tasks).find((t) => t.id === o.taskId)?.fixedPerson
+      if (fixed && o.assignedTo !== fixed) await store.updateOccurrence(o.id, { assignedTo: fixed })
+    }
     await refresh()
-  }, [occurrences, refresh])
+  }, [occurrences, tasks, refresh])
 
   const upsertTask = useCallback(
     async (task: TaskDef) => {
@@ -391,7 +398,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       setTasks(next)
       // Reajuste automático: al añadir/editar una tarea, el reparto futuro
       // se recalcula solo (ya no hace falta pulsar un botón).
-      await regenerateFuture()
+      await regenerateFuture(next)
     },
     [tasks, regenerateFuture],
   )

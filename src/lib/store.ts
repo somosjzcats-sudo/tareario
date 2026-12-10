@@ -193,7 +193,7 @@ class SupabaseStore implements Store {
     const fixed = await supabase.from('app_config').select('value').eq('key', 'task_fixed_people').maybeSingle()
     if (fixed.error) throw fixed.error
     let map = fixed.data?.value as Record<string, PersonId> | undefined
-    if (!map) {
+    if (!map || Object.keys(map).length === 0) {
       map = defaultFixedPeople(tasks)
       await supabase.from('app_config').upsert({ key: 'task_fixed_people', value: map })
     }
@@ -234,9 +234,12 @@ class SupabaseStore implements Store {
     if (error) throw error
   }
   async deleteOccurrences(ids: string[]) {
-    if (ids.length === 0) return
-    const { error } = await supabase.from('occurrences').delete().in('id', ids)
-    if (error) throw error
+    // En tandas: con cientos de ids la URL del borrado se hace demasiado
+    // larga y el servidor la rechaza (pasaba al «Forzar regeneración»).
+    for (let i = 0; i < ids.length; i += 100) {
+      const { error } = await supabase.from('occurrences').delete().in('id', ids.slice(i, i + 100))
+      if (error) throw error
+    }
   }
   async getVacations(): Promise<VacationRange[]> {
     const { data, error } = await supabase.from('app_config').select('value').eq('key', 'vacations').maybeSingle()

@@ -5,7 +5,8 @@ import { todayStr } from '../context/DataContext'
 import { countIn, habitPeople, logId, progressLabel, targetLabel } from '../lib/habits'
 import { newId } from '../lib/ids'
 import type { Habit, HabitTarget, PersonId, Who } from '../lib/types'
-import { format, startOfMonth } from 'date-fns'
+import { format, parseISO, startOfMonth, subDays } from 'date-fns'
+import { es } from 'date-fns/locale'
 
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
 
@@ -13,6 +14,10 @@ const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(
 export function HabitsBar({ person, onManage }: { person: PersonId; onManage?: () => void }) {
   const { habits, habitLogs, toggleHabit, addHabitCount } = useHome()
   const today = todayStr()
+  // Se pueden marcar días anteriores (hasta una semana atrás) por si se olvidó.
+  const [day, setDay] = useState(today)
+  const lastDays = Array.from({ length: 7 }, (_, i) => format(subDays(parseISO(today), i), 'yyyy-MM-dd'))
+  const dayName = (d: string, i: number) => (i === 0 ? 'Hoy' : i === 1 ? 'Ayer' : format(parseISO(d), 'EEE d', { locale: es }))
   const mine = habits.filter((h) => !h.archived && habitPeople(h).includes(person))
   if (mine.length === 0) {
     return (
@@ -22,17 +27,29 @@ export function HabitsBar({ person, onManage }: { person: PersonId; onManage?: (
     )
   }
   return (
+    <div className="space-y-2">
+    <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Día que marcas">
+      {lastDays.map((d, i) => {
+        const done = mine.filter((h) => habitLogs.some((l) => l.id === logId(h.id, person, d))).length
+        return (
+          <button key={d} onClick={() => setDay(d)} aria-pressed={day === d} className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize" style={{ background: day === d ? PEOPLE_INFO[person].color : 'var(--color-surface)', color: day === d ? 'var(--color-on-accent)' : 'var(--color-text-dim)', border: '1px solid var(--color-border)' }}>
+            {dayName(d, i)}{done > 0 ? ` · ${done}✓` : ''}
+          </button>
+        )
+      })}
+    </div>
+    {day !== today && <p className="text-[11px] text-[color:var(--color-text-dim)]">✏️ Estás marcando el {format(parseISO(day), "EEEE d", { locale: es })}. <button onClick={() => setDay(today)} className="underline">Volver a hoy</button></p>}
     <div className="grid grid-cols-3 md:grid-cols-4 gap-2">
       {mine.map((h) => {
         const monthly = h.target.kind === 'monthly'
-        const doneToday = habitLogs.some((l) => l.id === logId(h.id, person, today))
-        const monthCount = monthly ? countIn(habitLogs, h.id, person, format(startOfMonth(new Date()), 'yyyy-MM-dd'), today) : 0
+        const doneToday = habitLogs.some((l) => l.id === logId(h.id, person, day))
+        const monthCount = monthly ? countIn(habitLogs, h.id, person, format(startOfMonth(parseISO(day)), 'yyyy-MM-dd'), day) : 0
         const goal = h.target.kind === 'monthly' ? h.target.amount : 0
         const filled = monthly ? monthCount >= goal : doneToday
         return (
           <div key={h.id} className="rounded-2xl border p-2.5 flex flex-col items-center gap-1.5 text-center" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
             <button
-              onClick={() => void (monthly ? addHabitCount(h, person, today, 1) : toggleHabit(h, person, today))}
+              onClick={() => void (monthly ? addHabitCount(h, person, day, 1) : toggleHabit(h, person, day))}
               aria-pressed={monthly ? undefined : doneToday}
               aria-label={monthly ? `Sumar uno a ${h.name}` : `${doneToday ? 'Desmarcar' : 'Marcar'} ${h.name}`}
               className="w-12 h-12 rounded-full flex items-center justify-center text-xl transition"
@@ -46,13 +63,14 @@ export function HabitsBar({ person, onManage }: { person: PersonId; onManage?: (
             <span className="text-xs font-medium leading-tight">{h.emoji} {h.name}</span>
             <span className="text-[10px] text-[color:var(--color-text-dim)]">{progressLabel(h, habitLogs, person, today)}</span>
             {monthly && monthCount > 0 && (
-              <button onClick={() => void addHabitCount(h, person, today, -1)} className="text-[10px] underline text-[color:var(--color-text-dim)]">
+              <button onClick={() => void addHabitCount(h, person, day, -1)} className="text-[10px] underline text-[color:var(--color-text-dim)]">
                 quitar uno
               </button>
             )}
           </div>
         )
       })}
+    </div>
     </div>
   )
 }
