@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, type ReactNode } from 'react'
 import { useCollection } from '../lib/useCollection'
 import { newId } from '../lib/ids'
-import type { Activity, FreezerItem, Habit, HabitLog, Improvement, ImprovementStatus, Meeting, MenuDay, OneOff, OneOffStatus, PersonId, Recipe, ShoppingItem } from '../lib/types'
+import type { Activity, FreezerItem, Habit, HabitLog, Improvement, ImprovementStatus, Meeting, MenuDay, OneOff, OneOffStatus, PersonId, Who, Recipe, ShoppingItem } from '../lib/types'
 import { mergeQty, norm, type ListLine } from '../lib/menu'
 import { logId } from '../lib/habits'
 
@@ -12,7 +12,7 @@ interface HomeCtx {
   oneOffs: OneOff[]
   oneOffsLoading: boolean
   oneOffsError: string | null
-  createOneOff: (data: { title: string; assignedTo: PersonId; dueDate: string | null }) => Promise<OneOff>
+  createOneOff: (data: { title: string; assignedTo: Who; dueDate: string | null; activityId?: string | null }) => Promise<OneOff>
   updateOneOff: (item: OneOff) => Promise<void>
   setOneOffStatus: (item: OneOff, status: OneOffStatus) => Promise<void>
   addOneOffNote: (item: OneOff, author: PersonId, text: string) => Promise<void>
@@ -160,12 +160,13 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   )
 
   const createOneOff = useCallback<HomeCtx['createOneOff']>(
-    async ({ title, assignedTo, dueDate }) => {
+    async ({ title, assignedTo, dueDate, activityId = null }) => {
       const item: OneOff = {
         id: newId('p'),
         title,
         assignedTo,
         dueDate,
+        activityId,
         status: 'pending',
         notes: [],
         createdAt: new Date().toISOString(),

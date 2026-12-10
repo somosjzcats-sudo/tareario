@@ -4,7 +4,8 @@ import { useMemo, useState } from 'react'
 import { useHome } from '../context/HomeContext'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import { todayStr } from '../context/DataContext'
-import type { OneOff, OneOffStatus, PersonId } from '../lib/types'
+import { isFor, type Activity, type OneOff, type OneOffStatus, type PersonId, type Who } from '../lib/types'
+import { whoColor, whoLabel } from './Activities'
 
 export const STATUS_INFO: Record<OneOffStatus, { label: string; emoji: string; color: string }> = {
   doing: { label: 'En marcha', emoji: '🚀', color: 'var(--color-warn)' },
@@ -15,6 +16,36 @@ export const STATUS_INFO: Record<OneOffStatus, { label: string; emoji: string; c
 const STATUS_ORDER: OneOffStatus[] = ['doing', 'pending', 'blocked', 'done']
 
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
+
+function WhoSelect({ value, onChange, label }: { value: Who; onChange: (w: Who) => void; label?: string }) {
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value as Who)} aria-label={label} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle}>
+      <option value="zaira">Zaira</option>
+      <option value="jef">Jef</option>
+      <option value="both">Los dos 💞</option>
+    </select>
+  )
+}
+
+function activityShort(a: Activity) {
+  const d = format(parseISO(a.date), 'd MMM', { locale: es })
+  return `${a.title} (${d}${a.endDate && a.endDate !== a.date ? ` – ${format(parseISO(a.endDate), 'd MMM', { locale: es })}` : ''})`
+}
+
+/** Elegir el evento de la agenda al que va ligada una puntual. */
+function ActivitySelect({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { activities } = useHome()
+  const today = todayStr()
+  const options = activities
+    .filter((a) => a.id === value || (a.endDate ?? a.date) >= today)
+    .sort((a, b) => a.date.localeCompare(b.date))
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Evento relacionado" className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle}>
+      <option value="">Sin evento</option>
+      {options.map((a) => <option key={a.id} value={a.id}>📅 {activityShort(a)}</option>)}
+    </select>
+  )
+}
 
 export function dueLabel(item: OneOff, today = todayStr()): { text: string; tone: 'late' | 'today' | 'normal' } | null {
   if (!item.dueDate) return null
@@ -42,7 +73,7 @@ export default function PendientesView() {
   const [showArchived, setShowArchived] = useState(false)
   const [creating, setCreating] = useState(false)
 
-  const visible = useMemo(() => oneOffs.filter((o) => who === 'all' || o.assignedTo === who), [oneOffs, who])
+  const visible = useMemo(() => oneOffs.filter((o) => who === 'all' || isFor(o, who)), [oneOffs, who])
   const groups = STATUS_ORDER.map((status) => ({
     status,
     items: visible
@@ -149,7 +180,8 @@ export default function PendientesView() {
 }
 
 export function OneOffRow({ item, selected, onClick }: { item: OneOff; selected?: boolean; onClick?: () => void }) {
-  const person = PEOPLE_INFO[item.assignedTo]
+  const { activities } = useHome()
+  const linked = item.activityId ? activities.find((a) => a.id === item.activityId) : undefined
   const due = dueLabel(item)
   const lastNote = item.notes[item.notes.length - 1]
   return (
@@ -159,13 +191,18 @@ export function OneOffRow({ item, selected, onClick }: { item: OneOff; selected?
       className="w-full text-left rounded-xl border px-3 py-2.5 flex items-start gap-3 transition"
       style={{ background: 'var(--color-surface)', borderColor: selected ? 'var(--color-text)' : 'var(--color-border)' }}
     >
-      <span className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5" style={{ background: person.color, color: 'var(--color-on-accent)' }}>
-        {person.name.slice(0, 1)}
+      <span
+        className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5"
+        title={whoLabel(item.assignedTo)}
+        style={{ background: item.assignedTo === 'both' ? 'linear-gradient(135deg, var(--color-zaira) 50%, var(--color-jef) 50%)' : whoColor(item.assignedTo), color: 'var(--color-on-accent)' }}
+      >
+        {item.assignedTo === 'both' ? '💞' : PEOPLE_INFO[item.assignedTo].name.slice(0, 1)}
       </span>
       <span className="flex-1 min-w-0">
         <span className={`block text-sm font-medium ${item.status === 'done' ? 'line-through text-[color:var(--color-text-dim)]' : ''}`}>{item.title}</span>
         <span className="block text-[11px] text-[color:var(--color-text-dim)] truncate">
           {STATUS_INFO[item.status].emoji} {STATUS_INFO[item.status].label}
+          {linked ? ` · 📅 ${linked.title}` : ''}
           {lastNote ? ` · «${lastNote.text}»` : ''}
         </span>
       </span>
@@ -186,16 +223,22 @@ export function OneOffRow({ item, selected, onClick }: { item: OneOff; selected?
 
 export function NewOneOffForm({
   defaultPerson,
+  defaultDueDate = '',
+  activityId: fixedActivityId,
   onCancel,
   onCreate,
 }: {
-  defaultPerson: PersonId
+  defaultPerson: Who
+  defaultDueDate?: string
+  /** Si viene, la puntual queda ligada a ese evento (y no se pregunta). */
+  activityId?: string
   onCancel: () => void
-  onCreate: (data: { title: string; assignedTo: PersonId; dueDate: string | null }) => Promise<void>
+  onCreate: (data: { title: string; assignedTo: Who; dueDate: string | null; activityId: string | null }) => Promise<void>
 }) {
   const [title, setTitle] = useState('')
-  const [assignedTo, setAssignedTo] = useState<PersonId>(defaultPerson)
-  const [dueDate, setDueDate] = useState('')
+  const [assignedTo, setAssignedTo] = useState<Who>(defaultPerson)
+  const [dueDate, setDueDate] = useState(defaultDueDate)
+  const [activityId, setActivityId] = useState(fixedActivityId ?? '')
   const [saving, setSaving] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -207,7 +250,9 @@ export function NewOneOffForm({
     }
     setSaving(true)
     try {
-      await onCreate({ title: title.trim(), assignedTo, dueDate: dueDate || null })
+      await onCreate({ title: title.trim(), assignedTo, dueDate: dueDate || null, activityId: activityId || null })
+      setTitle('')
+      setSaving(false)
     } catch (ex) {
       setErr(ex instanceof Error ? ex.message : 'No se pudo guardar')
       setSaving(false)
@@ -222,15 +267,18 @@ export function NewOneOffForm({
       </label>
       <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
         Para
-        <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value as PersonId)} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle}>
-          <option value="zaira">Zaira</option>
-          <option value="jef">Jef</option>
-        </select>
+        <WhoSelect value={assignedTo} onChange={setAssignedTo} />
       </label>
       <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
         Fecha objetivo (opcional)
         <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
       </label>
+      {!fixedActivityId && (
+        <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1 md:col-span-3">
+          Para preparar un evento (opcional)
+          <ActivitySelect value={activityId} onChange={setActivityId} />
+        </label>
+      )}
       <div className="flex gap-2">
         <button type="button" onClick={onCancel} className="text-sm px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-surface)' }}>
           Cancelar
@@ -250,8 +298,11 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
   const [note, setNote] = useState('')
   const [editing, setEditing] = useState(false)
   const [title, setTitle] = useState(item.title)
-  const [assignedTo, setAssignedTo] = useState<PersonId>(item.assignedTo)
+  const { activities } = useHome()
+  const [assignedTo, setAssignedTo] = useState<Who>(item.assignedTo)
   const [dueDate, setDueDate] = useState(item.dueDate ?? '')
+  const [activityId, setActivityId] = useState(item.activityId ?? '')
+  const linked = item.activityId ? activities.find((a) => a.id === item.activityId) : undefined
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [err, setErr] = useState<string | null>(null)
 
@@ -270,19 +321,17 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
         <div className="space-y-2">
           <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Título" className="w-full rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
           <div className="grid grid-cols-2 gap-2">
-            <select value={assignedTo} onChange={(e) => setAssignedTo(e.target.value as PersonId)} aria-label="Para" className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle}>
-              <option value="zaira">Zaira</option>
-              <option value="jef">Jef</option>
-            </select>
+            <WhoSelect value={assignedTo} onChange={setAssignedTo} label="Para" />
             <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} aria-label="Fecha objetivo" className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
           </div>
+          <ActivitySelect value={activityId} onChange={setActivityId} />
           <div className="flex gap-2 justify-end">
             <button onClick={() => setEditing(false)} className="text-xs px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>Cancelar</button>
             <button
               onClick={() =>
                 run(async () => {
                   if (!title.trim()) throw new Error('Ponle un título.')
-                  await updateOneOff({ ...item, title: title.trim(), assignedTo, dueDate: dueDate || null })
+                  await updateOneOff({ ...item, title: title.trim(), assignedTo, dueDate: dueDate || null, activityId: activityId || null })
                   setEditing(false)
                 })
               }
@@ -298,10 +347,11 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
           <div>
             <h2 className="text-base font-semibold">{item.title}</h2>
             <p className="text-xs text-[color:var(--color-text-dim)]">
-              <span style={{ color: PEOPLE_INFO[item.assignedTo].color }}>{PEOPLE_INFO[item.assignedTo].name}</span>
+              <span style={{ color: whoColor(item.assignedTo) }}>{item.assignedTo === 'both' ? '💞 Los dos' : PEOPLE_INFO[item.assignedTo].name}</span>
               {' · '}
               {item.dueDate ? `Fecha objetivo: ${shortDate(item.dueDate)}` : 'Sin fecha'}
             </p>
+            {linked && <p className="text-xs mt-1">📅 Para preparar: <strong>{activityShort(linked)}</strong></p>}
           </div>
           <button onClick={() => setEditing(true)} className="text-xs px-2 py-1 rounded-md shrink-0" style={{ background: 'var(--color-surface-2)' }}>
             ✏️ Editar
@@ -346,7 +396,7 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
             e.preventDefault()
             if (!note.trim()) return
             void run(async () => {
-              await addOneOffNote(item, me ?? item.assignedTo, note.trim())
+              await addOneOffNote(item, me ?? (item.assignedTo === 'both' ? 'zaira' : item.assignedTo), note.trim())
               setNote('')
             })
           }}

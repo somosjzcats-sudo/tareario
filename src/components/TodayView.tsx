@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { useData, todayStr } from '../context/DataContext'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import TaskCard from './TaskCard'
-import type { PersonId } from '../lib/types'
+import { activityOn, isFor, type PersonId } from '../lib/types'
 import type { Tab } from './NavBar'
 import { useHome } from '../context/HomeContext'
 import { OneOffDetail, OneOffRow } from './PendientesView'
@@ -18,10 +18,10 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
   const today = todayStr()
   const { oneOffs, activities } = useHome()
   const todaysActivities = activities
-    .filter((a) => a.date === today && (a.who === 'both' || a.who === me))
+    .filter((a) => activityOn(a, today) && (a.who === 'both' || a.who === me))
     .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
   const [openOneOff, setOpenOneOff] = useState<string | null>(null)
-  const myOpenOneOffs = oneOffs.filter((o) => o.assignedTo === me && o.status !== 'done')
+  const myOpenOneOffs = oneOffs.filter((o) => !!me && isFor(o, me) && o.status !== 'done')
   const dueOneOffs = myOpenOneOffs
     .filter((o) => o.dueDate && o.dueDate <= today)
     .sort((a, b) => (a.dueDate ?? '').localeCompare(b.dueDate ?? ''))

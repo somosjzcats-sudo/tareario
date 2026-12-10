@@ -66,8 +66,11 @@ export interface OneOffNote {
 export interface OneOff {
   id: string
   title: string
-  assignedTo: PersonId
+  /** Una persona o los dos. */
+  assignedTo: Who
   dueDate: string | null // YYYY-MM-DD
+  /** Evento de la agenda que prepara (un viaje, una comida especial…). */
+  activityId?: string | null
   status: OneOffStatus
   notes: OneOffNote[]
   createdAt: string
@@ -110,6 +113,8 @@ export interface Activity {
   id: string
   title: string
   date: string // YYYY-MM-DD
+  /** Último día, si dura varios (un viaje, un sarao de finde…). */
+  endDate?: string | null
   time: string | null // HH:mm
   who: Who
   done: boolean
@@ -206,4 +211,17 @@ export interface ShoppingItem {
   /** Recetas de las que sale (para mostrarlo en la lista). */
   from: string[]
   addedAt: string
+}
+
+/** ¿La actividad ocupa ese día? (las de varios días, todos los de su rango) */
+export function activityOn(a: Activity, date: string) {
+  return a.date <= date && (a.endDate ?? a.date) >= date
+}
+/** ¿La actividad cae (aunque sea en parte) dentro del rango? */
+export function activityOverlaps(a: Activity, from: string, to: string) {
+  return a.date <= to && (a.endDate ?? a.date) >= from
+}
+/** ¿Esta puntual es (también) de esta persona? */
+export function isFor(o: { assignedTo: Who }, person: PersonId) {
+  return o.assignedTo === 'both' || o.assignedTo === person
 }

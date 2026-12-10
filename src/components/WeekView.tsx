@@ -7,6 +7,7 @@ import TaskCard from './TaskCard'
 import { useHome } from '../context/HomeContext'
 import { ActivityForm, ActivityItem } from './Activities'
 import { OneOffRow } from './PendientesView'
+import { activityOn } from '../lib/types'
 import { mealText, MealLine, useRecipesById } from './Menu'
 
 export default function WeekView() {
@@ -54,7 +55,7 @@ export default function WeekView() {
           const minutesByPerson = { zaira: 0, jef: 0 }
           for (const o of items) minutesByPerson[o.assignedTo] += tasksById.get(o.taskId)?.minutes ?? 0
           const doneCount = items.filter((o) => o.status === 'done').length
-          const dayActs = activities.filter((a) => a.date === dateStr).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
+          const dayActs = activities.filter((a) => activityOn(a, dateStr)).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
           const dayDue = oneOffs.filter((o) => o.dueDate === dateStr && o.status !== 'done')
 
           return (
