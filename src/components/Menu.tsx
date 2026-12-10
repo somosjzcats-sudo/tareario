@@ -113,7 +113,7 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
               <button key={r.id} onClick={() => void pick({ kind: 'cook', recipeId: r.id, text: null, freezerId: null })} className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-sm" style={{ background: current?.recipeId === r.id ? 'var(--color-meal-cook)' : 'var(--color-surface-2)' }}>
                 <span className="text-xl">{r.emoji}</span>
                 <span className="flex-1 min-w-0">
-                  <span className="block truncate">{r.name}</span>
+                  <span className="block truncate">{r.star ? '⭐ ' : ''}{r.name}</span>
                   {frozen.length > 0 && <span className="block text-[10px] text-[color:var(--color-text-dim)] truncate">🧊 usa {frozen.join(', ')} del congelador</span>}
                 </span>
                 {r.servings > 1 && <span className="text-[11px] text-[color:var(--color-text-dim)]">🥡 da para {r.servings}</span>}
