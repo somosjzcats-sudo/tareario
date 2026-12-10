@@ -229,7 +229,7 @@ function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defa
 
 /** Una cosa del congelador: − / + grandes y, al tocarla, editar, moverla de cajón o pasarla a la compra. */
 function FreezerRow({ item, showDrawer }: { item: FreezerItem; showDrawer?: boolean }) {
-  const { saveFreezer, deleteFreezer, addToShopping, shopping, recipes } = useHome()
+  const { saveFreezer, deleteFreezer, addToShopping, shopping } = useHome()
   const [open, setOpen] = useState(false)
   const [editing, setEditing] = useState(false)
   const [added, setAdded] = useState(false)
@@ -237,7 +237,7 @@ function FreezerRow({ item, showDrawer }: { item: FreezerItem; showDrawer?: bool
   const age = ageLabel(item, today)
   const empty = item.portions <= 0
   const inList = shopping.some((s) => !s.bought && norm(s.name) === norm(item.name))
-  const shop = shopMemory(recipes, shopping).get(norm(item.name)) ?? ''
+  const shop = ''
 
   if (editing) return <FreezerForm item={item} defaultDrawer={item.drawer ?? null} onDone={() => setEditing(false)} />
 

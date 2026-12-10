@@ -66,8 +66,11 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
   const { menu, recipes, freezer, setMeal } = useHome()
   const current = menu.find((m) => m.date === date)
   const [kind, setKind] = useState<MealKind>(current?.kind ?? 'cook')
-  const [query, setQuery] = useState('')
+  // Un solo texto para todas las pestañas: lo escrito no se pierde al cambiar
+  // de «Cocinar» a «Sin receta», «Fuera»…
   const [text, setText] = useState(current?.kind === 'free' || current?.kind === 'out' ? current.text ?? '' : '')
+  const query = text
+  const setQuery = setText
   const [creating, setCreating] = useState(false)
   const tuppers = freezerFor(freezer, date, current?.freezerId)
   const frozenIngs = useMemo(() => freezerIngredients(freezer), [freezer])
@@ -110,7 +113,7 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
               <button key={r.id} onClick={() => void pick({ kind: 'cook', recipeId: r.id, text: null, freezerId: null })} className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-sm" style={{ background: current?.recipeId === r.id ? 'var(--color-meal-cook)' : 'var(--color-surface-2)' }}>
                 <span className="text-xl">{r.emoji}</span>
                 <span className="flex-1 min-w-0">
-                  <span className="block truncate">{r.name}</span>
+                  <span className="block truncate">{r.star ? '⭐ ' : ''}{r.name}</span>
                   {frozen.length > 0 && <span className="block text-[10px] text-[color:var(--color-text-dim)] truncate">🧊 usa {frozen.join(', ')} del congelador</span>}
                 </span>
                 {r.servings > 1 && <span className="text-[11px] text-[color:var(--color-text-dim)]">🥡 da para {r.servings}</span>}

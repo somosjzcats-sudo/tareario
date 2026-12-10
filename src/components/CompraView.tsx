@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useHome } from '../context/HomeContext'
-import { knownShops, norm, shopColor, shopEmoji, shopLabel, shopMemory } from '../lib/menu'
+import { NO_SHOP, knownShops, shopColors, shopEmoji, shopLabel } from '../lib/menu'
+import { ShopSelect } from './Recipes'
 import { newId } from '../lib/ids'
 import { defaultMenuRange, FreezerBox, GenerateList, MenuPlanner } from './Menu'
 import { RecipesView } from './Recipes'
@@ -19,7 +20,6 @@ export function ShoppingList() {
   const [shop, setShop] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const shops = useMemo(() => knownShops(recipes, shopping), [recipes, shopping])
-  const memory = useMemo(() => shopMemory(recipes, shopping), [recipes, shopping])
 
   const inList = useMemo(() => [...new Set(shopping.map((s) => shopLabel(s.shop)))].sort(), [shopping])
   const visible = shopping.filter((s) => !filter || shopLabel(s.shop) === filter)
@@ -41,17 +41,16 @@ export function ShoppingList() {
         onSubmit={(e) => {
           e.preventDefault()
           if (!name.trim()) return
-          void saveShopping({ id: newId('c'), name: name.trim(), qty: qty.trim() || null, shop: shop.trim() || (filter && filter !== 'Sin súper' ? filter : ''), bought: false, from: [], addedAt: new Date().toISOString() })
+          void saveShopping({ id: newId('c'), name: name.trim(), qty: qty.trim() || null, shop: shop.trim(), bought: false, from: [], addedAt: new Date().toISOString() })
           setName('')
           setQty('')
           setShop('')
         }}
         className="grid grid-cols-[1fr_5rem] md:grid-cols-[1fr_5rem_8rem_auto] gap-1.5"
       >
-        <datalist id="shops-list-buy">{shops.map((s) => <option key={s} value={s} />)}</datalist>
-        <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => !shop && memory.get(norm(name)) && setShop(memory.get(norm(name))!)} placeholder="➕ Añadir algo a la lista" aria-label="Artículo" className="rounded-xl px-3 py-2 text-sm min-w-0" style={inputStyle} />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="➕ Añadir algo a la lista" aria-label="Artículo" className="rounded-xl px-3 py-2 text-sm min-w-0" style={inputStyle} />
         <input value={qty} onChange={(e) => setQty(e.target.value)} placeholder="Cant." aria-label="Cantidad" className="rounded-xl px-2.5 py-2 text-sm min-w-0" style={inputStyle} />
-        <input value={shop} onChange={(e) => setShop(e.target.value)} list="shops-list-buy" placeholder="Súper" aria-label="Súper" className="rounded-xl px-2.5 py-2 text-sm min-w-0" style={inputStyle} />
+        <ShopSelect value={shop} shops={shops} onChange={setShop} />
         <button type="submit" disabled={!name.trim()} className="px-3 py-2 rounded-xl text-sm font-semibold disabled:opacity-50" style={{ background: 'var(--color-accent)', color: 'white' }}>Añadir</button>
       </form>
 
@@ -61,8 +60,8 @@ export function ShoppingList() {
             Todo · {pending}
           </button>
           {inList.map((s) => (
-            <button key={s} onClick={() => setFilter(filter === s ? null : s)} aria-pressed={filter === s} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: shopColor(s === 'Sin súper' ? '' : s), outline: filter === s ? '2px solid var(--color-text)' : 'none' }}>
-              {shopEmoji(s === 'Sin súper' ? '' : s)} {s} · {shopping.filter((x) => !x.bought && shopLabel(x.shop) === s).length}
+            <button key={s} onClick={() => setFilter(filter === s ? null : s)} aria-pressed={filter === s} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: filter === s ? shopColors(s).fg : shopColors(s).bg, color: filter === s ? 'white' : 'var(--color-text)', border: `1.5px solid ${shopColors(s).fg}` }}>
+              {shopEmoji(s === NO_SHOP ? '' : s)} {s} · {shopping.filter((x) => !x.bought && shopLabel(x.shop) === s).length}
             </button>
           ))}
         </div>
@@ -78,8 +77,8 @@ export function ShoppingList() {
 
       {groups.map(([s, items]) => (
         <section key={s} className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
-          <h3 className="px-3 py-2 text-sm font-semibold" style={{ background: shopColor(s === 'Sin súper' ? '' : s) }}>
-            {shopEmoji(s === 'Sin súper' ? '' : s)} {s} <span className="font-normal text-[color:var(--color-text-dim)]">· {items.filter((i) => !i.bought).length} por comprar</span>
+          <h3 className="px-3 py-2 text-sm font-semibold" style={{ background: shopColors(s).bg, borderLeft: `5px solid ${shopColors(s).fg}` }}>
+            {shopEmoji(s === NO_SHOP ? '' : s)} {s} <span className="font-normal text-[color:var(--color-text-dim)]">· {items.filter((i) => !i.bought).length} por comprar</span>
           </h3>
           <ul>
             {items.map((i) => (
@@ -115,20 +114,31 @@ export function ShoppingList() {
   )
 }
 
-/** Pestaña Compra: menú + lista (en PC lado a lado) y recetario. */
-export default function CompraView() {
-  const [sub, setSub] = useState<'menu' | 'congelador' | 'recetas'>('menu')
+export type CocinaSub = 'menu' | 'recetas' | 'congelador' | 'lista'
+export const COCINA_SUBS: { id: CocinaSub; emoji: string; label: string }[] = [
+  { id: 'menu', emoji: '🍽️', label: 'Menú' },
+  { id: 'recetas', emoji: '📖', label: 'Recetas' },
+  { id: 'congelador', emoji: '🧊', label: 'Congelador' },
+  { id: 'lista', emoji: '🛒', label: 'Lista' },
+]
+
+/** Pestaña Cocina: menú, recetario, congelador y lista de la compra. */
+export default function CompraView({ sub, onSub }: { sub: CocinaSub; onSub: (s: CocinaSub) => void }) {
+  const setSub = onSub
+  const { shopping } = useHome()
+  const pending = shopping.filter((s) => !s.bought).length
   const [offset, setOffset] = useState(0)
   const { from, to } = defaultMenuRange(offset)
 
   return (
     <div className="px-4 md:px-8 pt-4 md:pt-8 pb-24 md:pb-10 max-w-md md:max-w-6xl mx-auto">
       <header className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Compra 🛒</h1>
-        <div className="flex rounded-full p-1 gap-1" role="tablist" style={{ background: 'var(--color-surface-2)' }}>
-          {([['menu', '🍽️ Menú', ' y lista'], ['congelador', '🧊 Congelador', ''], ['recetas', '📖 Recetas', '']] as const).map(([id, label, more]) => (
-            <button key={id} role="tab" aria-selected={sub === id} onClick={() => setSub(id)} className="px-3 md:px-3.5 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap" style={{ background: sub === id ? 'var(--color-surface)' : 'transparent', color: sub === id ? 'var(--color-text)' : 'var(--color-text-dim)' }}>
-              {label}<span className="hidden md:inline">{more}</span>
+        <h1 className="text-xl font-semibold">Cocina 🍳</h1>
+        <div className="grid grid-cols-4 md:flex w-full md:w-auto rounded-2xl md:rounded-full p-1 gap-1" role="tablist" style={{ background: 'var(--color-surface-2)' }}>
+          {COCINA_SUBS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={sub === t.id} onClick={() => setSub(t.id)} className="flex flex-col md:flex-row items-center gap-0.5 md:gap-1.5 px-1 md:px-3.5 py-1.5 rounded-xl md:rounded-full text-[11px] md:text-sm font-semibold whitespace-nowrap" style={{ background: sub === t.id ? 'var(--color-surface)' : 'transparent', color: sub === t.id ? 'var(--color-text)' : 'var(--color-text-dim)' }}>
+              <span className="text-lg md:text-base leading-none">{t.emoji}</span>
+              <span>{t.label}{t.id === 'lista' && pending > 0 ? ` · ${pending}` : ''}</span>
             </button>
           ))}
         </div>
@@ -138,6 +148,10 @@ export default function CompraView() {
         <RecipesView />
       ) : sub === 'congelador' ? (
         <FreezerView />
+      ) : sub === 'lista' ? (
+        <div className="max-w-2xl space-y-3">
+          <ShoppingList />
+        </div>
       ) : (
         <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-6 space-y-6 md:space-y-0 md:items-start">
           <section className="space-y-3">
@@ -152,10 +166,9 @@ export default function CompraView() {
             <MenuPlanner from={from} to={to} collapseAfter={7} />
           </section>
           <section className="space-y-3">
-            <FreezerBox onOpen={() => setSub('congelador')} />
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[color:var(--color-text-dim)] pt-2">🧾 Lista de la compra</h2>
             <GenerateList from={from} to={to} />
-            <ShoppingList />
+            <button onClick={() => setSub('lista')} className="w-full text-xs font-semibold" style={{ color: 'var(--color-accent)' }}>🛒 Ver la lista de la compra{pending > 0 ? ` (${pending} por comprar)` : ''} →</button>
+            <FreezerBox onOpen={() => setSub('congelador')} />
           </section>
         </div>
       )}

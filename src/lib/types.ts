@@ -171,9 +171,28 @@ export interface Recipe {
   /** Para cuántas comidas da. Más de 1 = batchcooking: lo que sobra va al congelador. */
   servings: number
   ingredients: Ingredient[]
+  /** Notas con formato sencillo (pasos, negrita, enlaces): ver RichNotes. */
   notes: string
   createdAt: string
+  /** Receta estrella: para ocasiones especiales o invitados. */
+  star?: boolean
+  category?: RecipeCategory | null
 }
+
+export type RecipeCategory = 'carne' | 'pescado' | 'verdura' | 'ensalada' | 'legumbre' | 'pasta' | 'sopa' | 'huevo' | 'aperitivo' | 'postre' | 'otro'
+export const RECIPE_CATEGORIES: { id: RecipeCategory; label: string; emoji: string }[] = [
+  { id: 'carne', label: 'Carnes', emoji: '🥩' },
+  { id: 'pescado', label: 'Pescados', emoji: '🐟' },
+  { id: 'verdura', label: 'Verduras', emoji: '🥦' },
+  { id: 'ensalada', label: 'Ensaladas', emoji: '🥗' },
+  { id: 'legumbre', label: 'Legumbres', emoji: '🫘' },
+  { id: 'pasta', label: 'Pasta y arroz', emoji: '🍝' },
+  { id: 'sopa', label: 'Sopas y cremas', emoji: '🥣' },
+  { id: 'huevo', label: 'Huevos', emoji: '🍳' },
+  { id: 'aperitivo', label: 'Aperitivos', emoji: '🧀' },
+  { id: 'postre', label: 'Postres', emoji: '🍰' },
+  { id: 'otro', label: 'Otros', emoji: '🍽️' },
+]
 
 /** cook = se cocina una receta · tupper = se come del congelador ·
  * free = algo apuntado a mano (sin receta) · out = comemos fuera. */

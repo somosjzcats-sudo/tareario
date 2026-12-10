@@ -9,7 +9,7 @@ import PendientesView from './components/PendientesView'
 import ReunionView from './components/ReunionView'
 import HabitosView from './components/Habits'
 import MasView from './components/MasView'
-import CompraView, { MenuMeetingStep } from './components/CompraView'
+import CompraView, { MenuMeetingStep, type CocinaSub } from './components/CompraView'
 import type { MeetingStep } from './components/ReunionView'
 import StatsView from './components/StatsView'
 import SettingsView from './components/SettingsView'
@@ -34,6 +34,7 @@ export default function App() {
   const { error } = useData()
   const { requiresLogin, loading: authLoading, session, authPerson, signOut } = useAuth()
   const [tab, setTab] = useState<Tab>('hoy')
+  const [cocinaSub, setCocinaSub] = useState<CocinaSub>('menu')
 
   if (requiresLogin) {
     if (authLoading) return <Spinner />
@@ -68,7 +69,7 @@ export default function App() {
 
   return (
     <div className="min-h-screen safe-top">
-      <Sidebar active={tab} onChange={setTab} />
+      <Sidebar active={tab} onChange={setTab} cocinaSub={cocinaSub} onCocinaSub={(s) => { setCocinaSub(s); setTab('compra') }} />
       <div className="md:pl-56">
         {error && (
           <div className="px-4 py-2 text-xs text-center" style={{ background: 'var(--color-danger)', color: 'var(--color-on-accent)' }}>
@@ -78,7 +79,7 @@ export default function App() {
         {tab === 'hoy' && <TodayView onGoTo={setTab} />}
         {tab === 'semana' && <WeekView />}
         {tab === 'pendientes' && <PendientesView />}
-        {tab === 'compra' && <CompraView />}
+        {tab === 'compra' && <CompraView sub={cocinaSub} onSub={setCocinaSub} />}
         {tab === 'reunion' && <ReunionView extraSteps={MEETING_EXTRA_STEPS} />}
         {tab === 'habitos' && <HabitosView />}
         {tab === 'mas' && <MasView onGoTo={setTab} />}
