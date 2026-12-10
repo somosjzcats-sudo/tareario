@@ -4,11 +4,11 @@ import { useMemo, useState } from 'react'
 import { todayStr } from '../context/DataContext'
 import { useHome } from '../context/HomeContext'
 import { newId } from '../lib/ids'
-import { FOOD_EMOJI_GROUPS, GENERIC_FOOD_EMOJIS, findInFreezer, foodEmoji, freezerIngredients, guessFoodEmoji, norm, shopMemory } from '../lib/menu'
-import { DRAWERS, drawerName, type DrawerId, type FreezerItem, type FreezerKind } from '../lib/types'
+import { FOOD_EMOJI_GROUPS, GENERIC_FOOD_EMOJIS, categoryOf, guessCategory, findInFreezer, foodEmoji, freezerIngredients, guessFoodEmoji, norm, shopMemory } from '../lib/menu'
+import { DRAWERS, FOOD_CATEGORIES, drawerName, type DrawerFill, type DrawerId, type FoodCategory, type FreezerItem, type FreezerKind } from '../lib/types'
 
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
-const UNITS = ['raciones', 'bolsas', 'paquetes', 'filetes', 'piezas', 'g', 'kg']
+const BASE_UNITS = ['bolsas', 'raciones', 'paquetes', 'filetes', 'unidades']
 const KIND_INFO: Record<FreezerKind, { emoji: string; label: string; plural: string; bg: string }> = {
   tupper: { emoji: '🥡', label: 'Tupper de comida', plural: 'Tuppers', bg: 'var(--color-meal-tupper)' },
   ingredient: { emoji: '🥩', label: 'Ingrediente', plural: 'Ingredientes', bg: 'var(--color-meal-cook)' },
@@ -54,13 +54,22 @@ function DrawerPicker({ value, onChange }: { value: DrawerId | null; onChange: (
 
 /** Formulario para meter algo en el congelador (o editarlo). */
 function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defaultDrawer: DrawerId | null; onDone: () => void }) {
-  const { saveFreezer, recipes, shopping } = useHome()
+  const { saveFreezer, recipes, shopping, freezer } = useHome()
   const [name, setName] = useState(item?.name ?? '')
   const [emoji, setEmoji] = useState(item && !GENERIC_FOOD_EMOJIS.includes(item.emoji) ? item.emoji : '')
   const [picking, setPicking] = useState(false)
   const [kind, setKind] = useState<FreezerKind>(item ? kindOf(item) : 'tupper')
   const [qty, setQty] = useState(item?.portions ?? 1)
   const [unit, setUnit] = useState(item?.unit ?? '')
+  // Unidades: las de siempre más las que ya se han usado; crece sola.
+  const units = useMemo(() => {
+    const seen = new Map<string, string>()
+    for (const u of [...BASE_UNITS, ...freezer.map((f) => f.unit ?? '')]) if (u.trim()) seen.set(norm(u), u.trim())
+    return [...seen.values()]
+  }, [freezer])
+  const [customUnit, setCustomUnit] = useState(false)
+  const [category, setCategory] = useState<FoodCategory | null>(item?.category ?? null)
+  const shownCategory = category ?? guessCategory(name)
   const [drawer, setDrawer] = useState<DrawerId | null>(item?.drawer ?? defaultDrawer)
   const [frozenOn, setFrozenOn] = useState(item?.frozenOn ?? item?.fromDay ?? todayStr())
   const [note, setNote] = useState(item?.note ?? '')
@@ -88,12 +97,16 @@ function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defa
       unit: unit.trim() || null,
       frozenOn: frozenOn || null,
       note: note.trim() || null,
+      category: kind === 'ingredient' ? shownCategory : null,
     })
     if (another) {
       setSaved(name.trim())
       setName('')
       setEmoji('')
       setPicking(false)
+      setCustomUnit(false)
+      setCategory(null)
+      setUnit('')
       setQty(1)
       setNote('')
     } else onDone()
@@ -143,6 +156,19 @@ function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defa
         <datalist id="freezer-suggest">{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
       </label>
 
+      {kind === 'ingredient' && (
+        <div className="text-xs font-medium space-y-1">
+          <span className="block">Tipo {category === null && name.trim() ? <span className="font-normal text-[color:var(--color-text-dim)]">(lo he adivinado, cámbialo si no es)</span> : null}</span>
+          <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Tipo de ingrediente">
+            {FOOD_CATEGORIES.map((c) => (
+              <button type="button" key={c.id} role="radio" aria-checked={shownCategory === c.id} onClick={() => setCategory(c.id)} className="px-2.5 py-1.5 rounded-full text-xs font-semibold" style={{ background: shownCategory === c.id ? 'var(--color-meal-cook)' : 'transparent', border: `1px solid ${shownCategory === c.id ? 'var(--color-warn)' : 'var(--color-border)'}` }}>
+                {c.emoji} {c.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-wrap gap-3 items-end">
         <div className="text-xs font-medium space-y-1">
           <span className="block">Cantidad</span>
@@ -152,11 +178,29 @@ function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defa
             <button type="button" onClick={() => setQty((q) => q + 1)} aria-label="Uno más" className="w-10 h-10 rounded-xl text-lg font-bold" style={{ background: 'var(--color-surface-2)' }}>+</button>
           </div>
         </div>
-        <label className="text-xs font-medium space-y-1 flex-1 min-w-[7rem]">
-          <span className="block">Unidad (opcional)</span>
-          <input list="freezer-units" value={unit} onChange={(e) => setUnit(e.target.value)} placeholder={kind === 'tupper' ? 'tuppers' : 'bolsas, filetes…'} className="w-full h-10 rounded-xl px-3 text-sm" style={inputStyle} />
-          <datalist id="freezer-units">{UNITS.map((u) => <option key={u} value={u} />)}</datalist>
-        </label>
+        <div className="text-xs font-medium space-y-1 flex-1 min-w-[7rem]">
+          <span className="block">Unidad</span>
+          {customUnit ? (
+            <span className="flex gap-1">
+              <input value={unit} onChange={(e) => setUnit(e.target.value)} placeholder="p.ej. tarrinas" aria-label="Unidad nueva" className="flex-1 min-w-0 h-10 rounded-xl px-3 text-sm" style={inputStyle} autoFocus />
+              <button type="button" onClick={() => { setCustomUnit(false); if (!unit.trim()) setUnit('') }} className="px-2 h-10 rounded-xl text-xs" style={{ background: 'var(--color-surface-2)' }} aria-label="Volver a la lista">✓</button>
+            </span>
+          ) : (
+            <select
+              value={units.some((u) => u === unit) ? unit : ''}
+              onChange={(e) => {
+                if (e.target.value === '__new') { setUnit(''); setCustomUnit(true) } else setUnit(e.target.value)
+              }}
+              aria-label="Unidad"
+              className="w-full h-10 rounded-xl px-2 text-sm"
+              style={inputStyle}
+            >
+              <option value="">Ninguna</option>
+              {units.map((u) => <option key={u} value={u}>{u}</option>)}
+              <option value="__new">➕ Otra…</option>
+            </select>
+          )}
+        </div>
         <label className="text-xs font-medium space-y-1">
           <span className="block">Congelado el</span>
           <input type="date" value={frozenOn} onChange={(e) => setFrozenOn(e.target.value)} className="h-10 rounded-xl px-2 text-sm" style={inputStyle} />
@@ -250,17 +294,75 @@ function FreezerRow({ item, showDrawer }: { item: FreezerItem; showDrawer?: bool
   )
 }
 
+function fillColor(fill: number) {
+  return fill >= 85 ? 'var(--color-danger)' : fill >= 60 ? 'var(--color-warn)' : 'var(--color-accent)'
+}
+
+function FillBar({ fill }: { fill: number | undefined }) {
+  if (fill === undefined) return null
+  return (
+    <span className="flex items-center gap-1.5 w-full" title={`Lleno al ${fill} %`}>
+      <span className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ background: 'rgba(59,47,58,0.08)' }}>
+        <span className="block h-full rounded-full" style={{ width: `${fill}%`, background: fillColor(fill) }} />
+      </span>
+      <span className="text-[10px] font-bold" style={{ color: fillColor(fill) }}>{fill}%</span>
+    </span>
+  )
+}
+
+/** Cómo de lleno está un cajón, a ojo: botones rápidos y una barra para afinar. */
+function DrawerFillEditor({ drawer, fill, onChange }: { drawer: DrawerId; fill: number | undefined; onChange: (f: DrawerFill) => void }) {
+  const [draft, setDraft] = useState<number | null>(null)
+  const value = draft ?? fill ?? 0
+  const set = (n: number) => {
+    setDraft(null)
+    onChange({ id: drawer, fill: n, updatedAt: new Date().toISOString() })
+  }
+  return (
+    <div className="rounded-2xl border p-3 space-y-2" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+      <div className="flex items-center justify-between">
+        <p className="text-xs font-semibold">📏 ¿Cómo de lleno está?</p>
+        <span className="text-sm font-bold" style={{ color: fillColor(value) }}>{fill === undefined && draft === null ? 'sin medir' : `${value}%`}</span>
+      </div>
+      <input
+        type="range"
+        min={0}
+        max={100}
+        step={5}
+        value={value}
+        onChange={(e) => setDraft(Number(e.target.value))}
+        onPointerUp={() => draft !== null && set(draft)}
+        onKeyUp={() => draft !== null && set(draft)}
+        onBlur={() => draft !== null && set(draft)}
+        aria-label={`Lleno del cajón ${drawerName(drawer)}`}
+        className="w-full"
+        style={{ accentColor: fillColor(value) }}
+      />
+      <div className="flex gap-1.5" role="group" aria-label="Llenado rápido">
+        {[0, 25, 50, 75, 100].map((n) => (
+          <button key={n} onClick={() => set(n)} aria-pressed={fill === n} className="flex-1 py-1.5 rounded-xl text-xs font-semibold" style={{ background: fill === n ? fillColor(n) : 'var(--color-surface-2)', color: fill === n ? 'var(--color-on-accent)' : 'var(--color-text)' }}>
+            {n === 0 ? 'Vacío' : n === 100 ? 'Lleno' : `${n}%`}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /** Inventario del congelador por cajones. */
 export default function FreezerView() {
-  const { freezer, recipes } = useHome()
+  const { freezer, recipes, drawerFills, saveDrawerFill } = useHome()
+  const fillOf = (d: DrawerId) => drawerFills.find((x) => x.id === d)?.fill
   const [drawer, setDrawer] = useState<DrawerId | 'all'>('all')
   const [filter, setFilter] = useState<'all' | FreezerKind>('all')
+  const [cat, setCat] = useState<FoodCategory | null>(null)
   const [query, setQuery] = useState('')
   const [adding, setAdding] = useState(false)
 
   const visible = freezer.filter(
     (f) =>
       (filter === 'all' || kindOf(f) === filter) &&
+      (!cat || (kindOf(f) === 'ingredient' && categoryOf(f) === cat)) &&
       (!query.trim() || norm(f.name).includes(norm(query)) || norm(f.note ?? '').includes(norm(query))) &&
       (f.portions > 0 || !f.fromDay),
   )
@@ -292,11 +394,11 @@ export default function FreezerView() {
         {/* El congelador: dos columnas de tres cajones, como el de verdad. */}
         <div className="rounded-3xl p-2.5 space-y-2" style={{ background: 'linear-gradient(180deg, #EEF6FF, #E1EDFC)', border: '2px solid #CFE0F7' }}>
           <button onClick={() => setDrawer('all')} aria-pressed={drawer === 'all'} className="w-full rounded-xl py-1.5 text-xs font-semibold" style={{ background: drawer === 'all' ? 'var(--color-jef)' : 'rgba(255,255,255,0.7)', color: drawer === 'all' ? 'var(--color-on-accent)' : 'var(--color-text)' }}>
-            🧊 Todo el congelador
+            🧊 Todo el congelador{drawerFills.length > 0 ? ` · al ${Math.round(DRAWERS.reduce((t, d) => t + (fillOf(d.id) ?? 0), 0) / DRAWERS.length)}%` : ''}
           </button>
           <div className="grid grid-cols-2 gap-2">
             {DRAWERS.map((d) => {
-              const items = inDrawer(d.id).filter((f) => f.portions > 0)
+              const items = freezer.filter((f) => f.drawer === d.id && f.portions > 0)
               const active = drawer === d.id
               return (
                 <button
@@ -310,6 +412,7 @@ export default function FreezerView() {
                     <span className="text-xs font-bold">{d.name}</span>
                     <span className="text-[11px] font-semibold text-[color:var(--color-text-dim)]">{items.length}</span>
                   </span>
+                  <FillBar fill={fillOf(d.id)} />
                   <span className="text-lg leading-tight tracking-tight">{items.length === 0 ? <span className="text-[11px] text-[color:var(--color-text-dim)]">vacío</span> : items.slice(0, 7).map((f) => foodEmoji(f.name, f.emoji)).join('')}{items.length > 7 ? '…' : ''}</span>
                 </button>
               )
@@ -334,17 +437,27 @@ export default function FreezerView() {
       </section>
 
       <section className="space-y-3">
+        {drawer !== 'all' && <DrawerFillEditor key={drawer} drawer={drawer} fill={fillOf(drawer)} onChange={(f) => void saveDrawerFill(f)} />}
         {adding && <FreezerForm defaultDrawer={drawer === 'all' ? null : drawer} onDone={() => setAdding(false)} />}
         <div className="flex gap-2 flex-wrap">
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔎 ¿Queda pollo?" aria-label="Buscar en el congelador" className="flex-1 min-w-[10rem] rounded-xl px-3 py-2 text-sm" style={inputStyle} />
           <div className="flex gap-1" role="group" aria-label="Filtrar">
             {(['all', 'tupper', 'ingredient'] as const).map((k) => (
-              <button key={k} onClick={() => setFilter(k)} aria-pressed={filter === k} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: filter === k ? 'var(--color-text)' : 'var(--color-surface)', color: filter === k ? 'var(--color-bg)' : 'var(--color-text)', border: '1px solid var(--color-border)' }}>
+              <button key={k} onClick={() => { setFilter(k); if (k === 'tupper') setCat(null) }} aria-pressed={filter === k} className="px-3 py-2 rounded-xl text-xs font-semibold" style={{ background: filter === k ? 'var(--color-text)' : 'var(--color-surface)', color: filter === k ? 'var(--color-bg)' : 'var(--color-text)', border: '1px solid var(--color-border)' }}>
                 {k === 'all' ? 'Todo' : `${KIND_INFO[k].emoji} ${KIND_INFO[k].plural}`}
               </button>
             ))}
           </div>
         </div>
+        {filter !== 'tupper' && (
+          <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Tipo de ingrediente">
+            {FOOD_CATEGORIES.map((c) => (
+              <button key={c.id} onClick={() => setCat(cat === c.id ? null : c.id)} aria-pressed={cat === c.id} className="shrink-0 px-2.5 py-1.5 rounded-full text-xs font-semibold" style={{ background: cat === c.id ? 'var(--color-meal-cook)' : 'var(--color-surface)', border: `1px solid ${cat === c.id ? 'var(--color-warn)' : 'var(--color-border)'}` }}>
+                {c.emoji} {c.label}
+              </button>
+            ))}
+          </div>
+        )}
         <h2 className="text-sm font-semibold uppercase tracking-wide">{drawer === 'all' ? '🧊 Todo el congelador' : `🧊 ${drawerName(drawer)}`}</h2>
         {shownList.length === 0 && (
           <div className="rounded-2xl border border-dashed p-6 text-center space-y-1" style={{ borderColor: 'var(--color-border)' }}>

@@ -3,8 +3,8 @@ import { es } from 'date-fns/locale'
 import { useMemo, useState } from 'react'
 import { todayStr } from '../context/DataContext'
 import { useHome } from '../context/HomeContext'
-import { findInFreezer, foodEmoji, freezerFor, freezerIngredients, ingredientsFor, norm } from '../lib/menu'
-import { drawerName } from '../lib/types'
+import { categoryOf, findInFreezer, foodEmoji, freezerFor, freezerIngredients, ingredientsFor, norm } from '../lib/menu'
+import { FOOD_CATEGORIES, drawerName, type FoodCategory } from '../lib/types'
 import type { MealKind, MenuDay, Recipe } from '../lib/types'
 import { RecipeEditor, ShopTag } from './Recipes'
 
@@ -201,36 +201,76 @@ export function MenuPlanner({ from, to, collapseAfter }: { from: string; to: str
   )
 }
 
-/** Resumen del congelador para el menú: los tuppers que hay (con su cajón)
- * y cuántos ingredientes. El inventario completo está en Compra › Congelador. */
+const MENU_CATS_KEY = 'tareario:menuFreezerCats'
+
+/** Lo que hay en el congelador mientras se hace el menú: los tuppers por un
+ * lado y los ingredientes por otro, filtrables por tipo (por defecto
+ * proteína y verdura, que es lo que sirve para pensar comidas). */
 export function FreezerBox({ onOpen }: { onOpen?: () => void }) {
   const { freezer, saveFreezer } = useHome()
+  const [cats, setCats] = useState<FoodCategory[]>(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem(MENU_CATS_KEY) ?? 'null') as FoodCategory[] | null
+      if (Array.isArray(saved)) return saved
+    } catch {
+      /* sin preferencia guardada */
+    }
+    return ['protein', 'veg']
+  })
+  const toggleCat = (c: FoodCategory) => {
+    const next = cats.includes(c) ? cats.filter((x) => x !== c) : [...cats, c]
+    setCats(next)
+    localStorage.setItem(MENU_CATS_KEY, JSON.stringify(next))
+  }
   const tuppers = freezer.filter((f) => (f.kind ?? 'tupper') === 'tupper' && f.portions > 0).sort((a, b) => a.addedAt.localeCompare(b.addedAt))
-  const ings = freezer.filter((f) => f.kind === 'ingredient' && f.portions > 0)
+  const allIngs = freezer.filter((f) => f.kind === 'ingredient' && f.portions > 0)
+  const ings = allIngs.filter((f) => cats.includes(categoryOf(f))).sort((a, b) => categoryOf(a).localeCompare(categoryOf(b)) || a.name.localeCompare(b.name))
 
   return (
-    <div className="rounded-2xl border p-3 space-y-2" style={{ background: 'var(--color-freezer)', borderColor: 'var(--color-border)' }}>
-      <div className="flex items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold">🧊 Tuppers en el congelador</h3>
-        {onOpen && <button onClick={onOpen} className="text-xs font-semibold" style={{ color: 'var(--color-jef)' }}>Ver el congelador →</button>}
+    <div className="space-y-3">
+      <div className="rounded-2xl border p-3 space-y-2" style={{ background: 'var(--color-freezer)', borderColor: 'var(--color-border)' }}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold">🥡 Tuppers en el congelador</h3>
+          {onOpen && <button onClick={onOpen} className="text-xs font-semibold" style={{ color: 'var(--color-jef)' }}>Ver el congelador →</button>}
+        </div>
+        {tuppers.length === 0 && <p className="text-xs text-[color:var(--color-text-dim)]">No hay tuppers. Al cocinar una receta que da para varias comidas, lo que sobra aparece aquí.</p>}
+        <ul className="space-y-1">
+          {tuppers.map((f) => (
+            <li key={f.id} className="flex items-center gap-2 text-sm rounded-xl px-2 py-1" style={{ background: 'var(--color-surface)' }}>
+              <span className="text-lg">{foodEmoji(f.name, f.emoji)}</span>
+              <span className="flex-1 min-w-0 truncate">{f.name} <span className="text-[10px] text-[color:var(--color-text-dim)]">· {drawerName(f.drawer, true)}</span></span>
+              <button onClick={() => void saveFreezer({ ...f, portions: f.portions - 1 })} aria-label={`Quitar un tupper de ${f.name}`} className="w-8 h-8 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>−</button>
+              <span className="w-5 text-center font-semibold">{f.portions}</span>
+              <button onClick={() => void saveFreezer({ ...f, portions: f.portions + 1 })} aria-label={`Añadir un tupper de ${f.name}`} className="w-8 h-8 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>+</button>
+            </li>
+          ))}
+        </ul>
       </div>
-      {tuppers.length === 0 && <p className="text-xs text-[color:var(--color-text-dim)]">No hay tuppers. Al cocinar una receta que da para varias comidas, lo que sobra aparece aquí.</p>}
-      <ul className="space-y-1">
-        {tuppers.map((f) => (
-          <li key={f.id} className="flex items-center gap-2 text-sm rounded-xl px-2 py-1" style={{ background: 'var(--color-surface)' }}>
-            <span className="text-lg">{foodEmoji(f.name, f.emoji)}</span>
-            <span className="flex-1 min-w-0 truncate">{f.name} <span className="text-[10px] text-[color:var(--color-text-dim)]">· {drawerName(f.drawer, true)}</span></span>
-            <button onClick={() => void saveFreezer({ ...f, portions: f.portions - 1 })} aria-label={`Quitar un tupper de ${f.name}`} className="w-8 h-8 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>−</button>
-            <span className="w-5 text-center font-semibold">{f.portions}</span>
-            <button onClick={() => void saveFreezer({ ...f, portions: f.portions + 1 })} aria-label={`Añadir un tupper de ${f.name}`} className="w-8 h-8 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>+</button>
-          </li>
-        ))}
-      </ul>
-      {ings.length > 0 && (
-        <p className="text-[11px] text-[color:var(--color-text-dim)]">
-          🥩 También hay: {ings.slice(0, 8).map((f) => `${foodEmoji(f.name, f.emoji)} ${f.name}`).join(', ')}{ings.length > 8 ? '…' : ''}
-        </p>
-      )}
+
+      <div className="rounded-2xl border p-3 space-y-2" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
+        <h3 className="text-sm font-semibold">🥩 Ingredientes congelados</h3>
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Qué ingredientes ver">
+          {FOOD_CATEGORIES.map((c) => {
+            const on = cats.includes(c.id)
+            const n = allIngs.filter((f) => categoryOf(f) === c.id).length
+            return (
+              <button key={c.id} onClick={() => toggleCat(c.id)} aria-pressed={on} className="px-2 py-1 rounded-full text-[11px] font-semibold" style={{ background: on ? 'var(--color-meal-cook)' : 'transparent', border: `1px solid ${on ? 'var(--color-warn)' : 'var(--color-border)'}`, opacity: n === 0 ? 0.5 : 1 }}>
+                {c.emoji} {c.label} {n > 0 ? `· ${n}` : ''}
+              </button>
+            )
+          })}
+        </div>
+        {ings.length === 0 && <p className="text-xs text-[color:var(--color-text-dim)]">{allIngs.length === 0 ? 'No hay ingredientes en el congelador.' : 'Nada de ese tipo. Toca otro tipo para verlo.'}</p>}
+        <ul className="grid grid-cols-1 gap-1">
+          {ings.map((f) => (
+            <li key={f.id} className="flex items-center gap-2 text-sm rounded-xl px-2 py-1.5" style={{ background: 'var(--color-surface-2)' }}>
+              <span className="text-lg">{foodEmoji(f.name, f.emoji, '🧊')}</span>
+              <span className="flex-1 min-w-0 truncate">{f.name}</span>
+              <span className="text-[11px] text-[color:var(--color-text-dim)] whitespace-nowrap">{f.portions}{f.unit ? ` ${f.unit}` : ''} · {drawerName(f.drawer, true)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
     </div>
   )
 }

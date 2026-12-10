@@ -209,9 +209,27 @@ export interface FreezerItem {
   /** Día en que se congeló (yyyy-MM-dd), para saber cuánto lleva dentro. */
   frozenOn?: string | null
   note?: string | null
+  /** Para ingredientes: proteína, verdura, fruta… Si falta, se adivina por el nombre. */
+  category?: FoodCategory | null
 }
 
+export type FoodCategory = 'protein' | 'veg' | 'fruit' | 'carbs' | 'other'
+export const FOOD_CATEGORIES: { id: FoodCategory; label: string; emoji: string }[] = [
+  { id: 'protein', label: 'Proteína', emoji: '🥩' },
+  { id: 'veg', label: 'Verdura', emoji: '🥦' },
+  { id: 'fruit', label: 'Fruta', emoji: '🍓' },
+  { id: 'carbs', label: 'Pan, pasta y arroz', emoji: '🥖' },
+  { id: 'other', label: 'Otros', emoji: '🧁' },
+]
+
 export type FreezerKind = 'tupper' | 'ingredient'
+
+/** Lo lleno que está un cajón (0-100), puesto a ojo. id = DrawerId */
+export interface DrawerFill {
+  id: DrawerId
+  fill: number
+  updatedAt: string
+}
 export type DrawerId = 'l1' | 'l2' | 'l3' | 'r1' | 'r2' | 'r3'
 export const DRAWERS: { id: DrawerId; name: string; short: string }[] = [
   { id: 'l1', name: 'Izquierda arriba', short: 'Izq. arriba' },

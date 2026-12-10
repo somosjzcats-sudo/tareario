@@ -1,4 +1,4 @@
-import type { FreezerItem, Ingredient, MenuDay, Recipe, ShoppingItem } from './types'
+import type { FoodCategory, FreezerItem, Ingredient, MenuDay, Recipe, ShoppingItem } from './types'
 
 export const DEFAULT_SHOPS = ['Mercadona', 'Lidl', 'Mercado']
 export const NO_SHOP = 'Sin súper'
@@ -171,3 +171,17 @@ export const FOOD_EMOJI_GROUPS: { label: string; emojis: string[] }[] = [
   { label: 'Fruta', emojis: ['🍓', '🫐', '🍒', '🥭', '🍍', '🍌', '🍑', '🍎', '🍐', '🍇', '🍋', '🍊', '🥝', '🥥', '🍉', '🍈'] },
   { label: 'Pan y dulce', emojis: ['🥖', '🍞', '🥐', '🥯', '🫓', '🧇', '🥞', '🍨', '🍦', '🍰', '🎂', '🧁', '🍪', '🍫', '🍩', '🧀', '🧈', '🥛', '🧊'] },
 ]
+
+const CATEGORY_RULES: [RegExp, FoodCategory][] = [
+  [/gamba|langostino|camaron|calamar|sepia|chipiron|pulpo|mejillon|almeja|berberecho|cangrejo|bogavante|salmon|merluza|bacalao|atun|lubina|dorada|rape|pescado|sardina|boqueron|caballa|trucha|lenguado|emperador|pescadilla|pollo|pechuga|muslo|alita|pavo|pato|bacon|panceta|salchicha|chorizo|morcilla|jamon|costilla|chuleta|cordero|ternera|carne|filete|picada|solomillo|cerdo|lomo|secreto|presa|carrillera|albondiga|hamburguesa|huevo|tofu|seitan|tempeh|lenteja|garbanzo|alubia/, 'protein'],
+  [/fresa|frambuesa|arandano|mora|frutos rojos|frutos del bosque|cereza|mango|pina|platano|banana|melocoton|nectarina|albaricoque|manzana|pera\b|uva|limon|naranja|mandarina|kiwi|coco|sandia|melon|fruta|acai|smoothie/, 'fruit'],
+  [/brocoli|coliflor|espinaca|acelga|kale|repollo|judia verde|vaina|guisante|haba|edamame|zanahoria|maiz|pimiento|berenjena|calabacin|calabaza|champinon|seta|cebolla|puerro|ajo|tomate|sofrito|verdura|menestra|alcachofa|esparrago|patata|boniato|hierba|perejil|albahaca|cilantro/, 'veg'],
+  [/pan\b|barra|baguette|chapata|croissant|bagel|masa|hojaldre|pasta|arroz|fideo|tortita|gofre/, 'carbs'],
+]
+export function guessCategory(name: string): FoodCategory {
+  const n = norm(name)
+  return CATEGORY_RULES.find(([re]) => re.test(n))?.[1] ?? 'other'
+}
+export function categoryOf(f: FreezerItem): FoodCategory {
+  return f.category ?? guessCategory(f.name)
+}
