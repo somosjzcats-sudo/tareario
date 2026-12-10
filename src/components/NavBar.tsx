@@ -4,7 +4,7 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'hoy', label: 'Hoy', emoji: '☀️' },
   { id: 'semana', label: 'Semana', emoji: '🗓️' },
   { id: 'pendientes', label: 'Pendientes', emoji: '📌' },
-  { id: 'compra', label: 'Compra', emoji: '🛒' },
+  { id: 'compra', label: 'Cocina', emoji: '🍳' },
   { id: 'mas', label: 'Más', emoji: '✨' },
 ]
 

@@ -1,4 +1,5 @@
 import type { Tab } from './NavBar'
+import { COCINA_SUBS, type CocinaSub } from './CompraView'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import { useAuth } from '../context/AuthContext'
 
@@ -6,14 +7,14 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'hoy', label: 'Hoy', emoji: '☀️' },
   { id: 'semana', label: 'Semana', emoji: '🗓️' },
   { id: 'pendientes', label: 'Pendientes', emoji: '📌' },
-  { id: 'compra', label: 'Compra', emoji: '🛒' },
+  { id: 'compra', label: 'Cocina', emoji: '🍳' },
   { id: 'reunion', label: 'Reunión', emoji: '☕' },
   { id: 'habitos', label: 'Hábitos', emoji: '🌱' },
   { id: 'stats', label: 'Estadísticas', emoji: '📊' },
   { id: 'ajustes', label: 'Ajustes', emoji: '⚙️' },
 ]
 
-export default function Sidebar({ active, onChange }: { active: Tab; onChange: (t: Tab) => void }) {
+export default function Sidebar({ active, onChange, cocinaSub, onCocinaSub }: { active: Tab; onChange: (t: Tab) => void; cocinaSub: CocinaSub; onCocinaSub: (s: CocinaSub) => void }) {
   const { me } = useProfile()
   const { requiresLogin, signOut } = useAuth()
 
@@ -30,6 +31,31 @@ export default function Sidebar({ active, onChange }: { active: Tab; onChange: (
       <nav className="flex flex-col gap-1">
         {TABS.map((t) => {
           const isActive = t.id === active
+          if (t.id === 'compra') {
+            return (
+              <div key={t.id} className="flex flex-col gap-0.5">
+                <span className="flex items-center gap-2.5 px-3 pt-2.5 pb-1 text-sm" style={{ color: isActive ? 'var(--color-accent)' : 'var(--color-text-dim)', fontWeight: isActive ? 600 : 400 }}>
+                  <span className="text-base">{t.emoji}</span>
+                  {t.label}
+                </span>
+                {COCINA_SUBS.map((c) => {
+                  const subActive = isActive && cocinaSub === c.id
+                  return (
+                    <button
+                      key={c.id}
+                      onClick={() => onCocinaSub(c.id)}
+                      aria-current={subActive ? 'page' : undefined}
+                      className="flex items-center gap-2 rounded-lg pl-9 pr-3 py-1.5 text-sm text-left transition"
+                      style={{ background: subActive ? 'var(--color-accent-soft)' : 'transparent', color: subActive ? 'var(--color-accent)' : 'var(--color-text-dim)', fontWeight: subActive ? 600 : 400 }}
+                    >
+                      <span className="text-sm">{c.emoji}</span>
+                      {c.label}
+                    </button>
+                  )
+                })}
+              </div>
+            )
+          }
           return (
             <button
               key={t.id}

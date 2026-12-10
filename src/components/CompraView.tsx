@@ -115,20 +115,31 @@ export function ShoppingList() {
   )
 }
 
-/** Pestaña Compra: menú + lista (en PC lado a lado) y recetario. */
-export default function CompraView() {
-  const [sub, setSub] = useState<'menu' | 'congelador' | 'recetas'>('menu')
+export type CocinaSub = 'menu' | 'recetas' | 'congelador' | 'lista'
+export const COCINA_SUBS: { id: CocinaSub; emoji: string; label: string }[] = [
+  { id: 'menu', emoji: '🍽️', label: 'Menú' },
+  { id: 'recetas', emoji: '📖', label: 'Recetas' },
+  { id: 'congelador', emoji: '🧊', label: 'Congelador' },
+  { id: 'lista', emoji: '🛒', label: 'Lista' },
+]
+
+/** Pestaña Cocina: menú, recetario, congelador y lista de la compra. */
+export default function CompraView({ sub, onSub }: { sub: CocinaSub; onSub: (s: CocinaSub) => void }) {
+  const setSub = onSub
+  const { shopping } = useHome()
+  const pending = shopping.filter((s) => !s.bought).length
   const [offset, setOffset] = useState(0)
   const { from, to } = defaultMenuRange(offset)
 
   return (
     <div className="px-4 md:px-8 pt-4 md:pt-8 pb-24 md:pb-10 max-w-md md:max-w-6xl mx-auto">
       <header className="flex items-center justify-between gap-3 mb-4 flex-wrap">
-        <h1 className="text-xl font-semibold">Compra 🛒</h1>
-        <div className="flex rounded-full p-1 gap-1" role="tablist" style={{ background: 'var(--color-surface-2)' }}>
-          {([['menu', '🍽️ Menú', ' y lista'], ['congelador', '🧊 Congelador', ''], ['recetas', '📖 Recetas', '']] as const).map(([id, label, more]) => (
-            <button key={id} role="tab" aria-selected={sub === id} onClick={() => setSub(id)} className="px-3 md:px-3.5 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap" style={{ background: sub === id ? 'var(--color-surface)' : 'transparent', color: sub === id ? 'var(--color-text)' : 'var(--color-text-dim)' }}>
-              {label}<span className="hidden md:inline">{more}</span>
+        <h1 className="text-xl font-semibold">Cocina 🍳</h1>
+        <div className="grid grid-cols-4 md:flex w-full md:w-auto rounded-2xl md:rounded-full p-1 gap-1" role="tablist" style={{ background: 'var(--color-surface-2)' }}>
+          {COCINA_SUBS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={sub === t.id} onClick={() => setSub(t.id)} className="flex flex-col md:flex-row items-center gap-0.5 md:gap-1.5 px-1 md:px-3.5 py-1.5 rounded-xl md:rounded-full text-[11px] md:text-sm font-semibold whitespace-nowrap" style={{ background: sub === t.id ? 'var(--color-surface)' : 'transparent', color: sub === t.id ? 'var(--color-text)' : 'var(--color-text-dim)' }}>
+              <span className="text-lg md:text-base leading-none">{t.emoji}</span>
+              <span>{t.label}{t.id === 'lista' && pending > 0 ? ` · ${pending}` : ''}</span>
             </button>
           ))}
         </div>
@@ -138,6 +149,10 @@ export default function CompraView() {
         <RecipesView />
       ) : sub === 'congelador' ? (
         <FreezerView />
+      ) : sub === 'lista' ? (
+        <div className="max-w-2xl space-y-3">
+          <ShoppingList />
+        </div>
       ) : (
         <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-6 space-y-6 md:space-y-0 md:items-start">
           <section className="space-y-3">
@@ -152,10 +167,9 @@ export default function CompraView() {
             <MenuPlanner from={from} to={to} collapseAfter={7} />
           </section>
           <section className="space-y-3">
-            <FreezerBox onOpen={() => setSub('congelador')} />
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[color:var(--color-text-dim)] pt-2">🧾 Lista de la compra</h2>
             <GenerateList from={from} to={to} />
-            <ShoppingList />
+            <button onClick={() => setSub('lista')} className="w-full text-xs font-semibold" style={{ color: 'var(--color-accent)' }}>🛒 Ver la lista de la compra{pending > 0 ? ` (${pending} por comprar)` : ''} →</button>
+            <FreezerBox onOpen={() => setSub('congelador')} />
           </section>
         </div>
       )}
