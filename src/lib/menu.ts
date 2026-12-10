@@ -1,4 +1,4 @@
-import type { FreezerItem, Ingredient, MenuDay, Recipe, ShoppingItem } from './types'
+import type { FoodCategory, FreezerItem, Ingredient, MenuDay, Recipe, ShoppingItem } from './types'
 
 export const DEFAULT_SHOPS = ['Mercadona', 'Lidl', 'Mercado']
 export const NO_SHOP = 'Sin súper'
@@ -123,14 +123,65 @@ export function findInFreezer(name: string, ingredients: Map<string, FreezerItem
   return []
 }
 
+// Del más concreto al más general: gana la primera coincidencia.
 const FOOD_EMOJI: [RegExp, string][] = [
-  [/pollo|pechuga|muslo|alita/, '🍗'], [/ternera|carne|filete|hamburguesa|chuleta|cerdo|lomo/, '🥩'], [/pescado|merluza|salmon|bacalao|atun|lubina|dorada/, '🐟'],
-  [/gamba|langostino|marisco|calamar|sepia|pulpo/, '🦐'], [/guisante|judia|verdura|brocoli|espinaca|acelga|menestra/, '🥦'], [/pan|baguette|barra/, '🥖'],
-  [/fruta|fresa|frambuesa|arandano|mango/, '🍓'], [/helado/, '🍨'], [/pizza/, '🍕'], [/lenteja|garbanzo|alubia|cocido|potaje/, '🍲'],
-  [/caldo|sopa|crema/, '🥣'], [/arroz|paella/, '🍚'], [/pasta|lasaña|macarron|espagueti/, '🍝'], [/croqueta/, '🧆'], [/empanada|empanadilla/, '🥟'],
-  [/salchicha|chorizo/, '🌭'], [/queso/, '🧀'], [/hielo/, '🧊'], [/tomate|sofrito/, '🍅'], [/cebolla|ajo/, '🧅'], [/pimiento/, '🫑'],
+  // Platos
+  [/lasana|macarron|espagueti|tallarin|pasta|ravioli|canelon|fideo/, '🍝'], [/pizza/, '🍕'], [/hamburguesa/, '🍔'], [/croqueta|falafel/, '🧆'],
+  [/empanadilla|gyoza|dumpling|wonton/, '🥟'], [/empanada/, '🥧'], [/paella|arroz|risotto/, '🍚'], [/curry/, '🍛'], [/ramen|udon/, '🍜'],
+  [/taco|fajita|burrito|nacho/, '🌮'], [/sushi|maki/, '🍣'], [/tortilla|huevo/, '🍳'], [/lenteja|garbanzo|alubia|judion|fabada|cocido|potaje|estofado|guiso|puchero/, '🍲'],
+  [/caldo|sopa|crema|pure|gazpacho|salmorejo/, '🥣'], [/albondiga/, '🧆'], [/ensalada/, '🥗'], [/bocadillo|sandwich/, '🥪'], [/kebab|shawarma/, '🥙'],
+  [/patata|papa/, '🥔'], [/boniato/, '🍠'],
+  // Carnes y pescados
+  [/gamba|langostino|camaron/, '🦐'], [/calamar|sepia|chipiron|pulpo/, '🦑'], [/mejillon|almeja|berberecho|ostra/, '🦪'], [/cangrejo|centollo|buey de mar/, '🦀'], [/bogavante|langosta/, '🦞'],
+  [/salmon|merluza|bacalao|atun|lubina|dorada|rape|pescado|sardina|boqueron|caballa|trucha|lenguado|emperador|pescadilla/, '🐟'],
+  [/pollo|pechuga|muslo|contramuslo|alita|pavo|codorniz|pato/, '🍗'], [/bacon|panceta|beicon/, '🥓'], [/salchicha|chorizo|morcilla|longaniza|butifarra|frankfurt/, '🌭'],
+  [/jamon/, '🍖'], [/costilla|chuleta|cordero|codillo/, '🍖'], [/ternera|carne|filete|picada|solomillo|entrecot|cerdo|lomo|secreto|presa|carrillera|rabo|ossobuco/, '🥩'],
+  // Verdura y fruta
+  [/brocoli|coliflor|romanesco/, '🥦'], [/espinaca|acelga|kale|lechuga|repollo|col\b|grelo/, '🥬'], [/judia verde|vaina|guisante|haba|edamame/, '🫛'],
+  [/zanahoria/, '🥕'], [/maiz/, '🌽'], [/pimiento/, '🫑'], [/guindilla|chile|jalapeno/, '🌶️'], [/berenjena/, '🍆'], [/calabacin|pepino/, '🥒'],
+  [/calabaza/, '🎃'], [/champinon|seta|boletus|nisca/, '🍄'], [/cebolla|puerro|cebolleta/, '🧅'], [/ajo/, '🧄'], [/tomate|sofrito/, '🍅'], [/aguacate|guacamole/, '🥑'],
+  [/verdura|menestra|salteado|wok/, '🥦'], [/fresa/, '🍓'], [/frambuesa|arandano|mora|frutos rojos|frutos del bosque/, '🫐'], [/cereza/, '🍒'],
+  [/mango/, '🥭'], [/pina/, '🍍'], [/platano|banana/, '🍌'], [/melocoton|nectarina|albaricoque/, '🍑'], [/manzana/, '🍎'], [/pera\b/, '🍐'],
+  [/uva/, '🍇'], [/limon/, '🍋'], [/naranja|mandarina/, '🍊'], [/kiwi/, '🥝'], [/coco/, '🥥'], [/sandia/, '🍉'], [/melon/, '🍈'], [/fruta/, '🍓'],
+  // Panadería, dulces, varios
+  [/croissant|cruasan/, '🥐'], [/baguette|barra|chapata|pan\b|panecillo|mollete/, '🥖'], [/bagel/, '🥯'], [/gofre|waffle/, '🧇'], [/tortita|crepe|pancake/, '🥞'],
+  [/helado|polo/, '🍨'], [/tarta|pastel|bizcocho/, '🍰'], [/magdalena|muffin|cupcake/, '🧁'], [/galleta/, '🍪'], [/chocolate/, '🍫'], [/donut|rosquilla/, '🍩'],
+  [/queso/, '🧀'], [/mantequilla/, '🧈'], [/leche|nata/, '🥛'], [/hielo|cubito/, '🧊'], [/hierba|perejil|albahaca|cilantro|eneldo/, '🌿'], [/pesto/, '🌿'],
+  [/masa|hojaldre|obleas/, '🫓'], [/cerveza/, '🍺'], [/vino/, '🍷'],
 ]
+/** Emojis genéricos: si una cosa lleva uno de estos, se intenta adivinar uno mejor por el nombre. */
+export const GENERIC_FOOD_EMOJIS = ['🥡', '🧊', '🍽️']
+
 export function guessFoodEmoji(name: string, fallback = '🥡') {
   const n = norm(name)
   return FOOD_EMOJI.find(([re]) => re.test(n))?.[1] ?? fallback
+}
+
+/** El emoji a mostrar: el elegido, o uno adivinado si el guardado es genérico. */
+export function foodEmoji(name: string, emoji: string | null | undefined, fallback = '🥡') {
+  if (emoji && !GENERIC_FOOD_EMOJIS.includes(emoji)) return emoji
+  return guessFoodEmoji(name, emoji || fallback)
+}
+
+/** Paleta de emojis de comida para elegir a mano, por grupos. */
+export const FOOD_EMOJI_GROUPS: { label: string; emojis: string[] }[] = [
+  { label: 'Platos', emojis: ['🍲', '🥘', '🍛', '🍝', '🍜', '🍚', '🥣', '🥗', '🍳', '🧆', '🥟', '🥧', '🍕', '🍔', '🌮', '🌯', '🥙', '🥪', '🍣', '🍱', '🥡'] },
+  { label: 'Carne y pescado', emojis: ['🍗', '🥩', '🍖', '🥓', '🌭', '🐟', '🐠', '🦐', '🦑', '🐙', '🦪', '🦀', '🦞', '🥚'] },
+  { label: 'Verdura', emojis: ['🥦', '🥬', '🫛', '🥕', '🌽', '🫑', '🌶️', '🍆', '🥒', '🎃', '🍄', '🧅', '🧄', '🍅', '🥑', '🥔', '🍠', '🫘', '🌿'] },
+  { label: 'Fruta', emojis: ['🍓', '🫐', '🍒', '🥭', '🍍', '🍌', '🍑', '🍎', '🍐', '🍇', '🍋', '🍊', '🥝', '🥥', '🍉', '🍈'] },
+  { label: 'Pan y dulce', emojis: ['🥖', '🍞', '🥐', '🥯', '🫓', '🧇', '🥞', '🍨', '🍦', '🍰', '🎂', '🧁', '🍪', '🍫', '🍩', '🧀', '🧈', '🥛', '🧊'] },
+]
+
+const CATEGORY_RULES: [RegExp, FoodCategory][] = [
+  [/gamba|langostino|camaron|calamar|sepia|chipiron|pulpo|mejillon|almeja|berberecho|cangrejo|bogavante|salmon|merluza|bacalao|atun|lubina|dorada|rape|pescado|sardina|boqueron|caballa|trucha|lenguado|emperador|pescadilla|pollo|pechuga|muslo|alita|pavo|pato|bacon|panceta|salchicha|chorizo|morcilla|jamon|costilla|chuleta|cordero|ternera|carne|filete|picada|solomillo|cerdo|lomo|secreto|presa|carrillera|albondiga|hamburguesa|huevo|tofu|seitan|tempeh|lenteja|garbanzo|alubia/, 'protein'],
+  [/fresa|frambuesa|arandano|mora|frutos rojos|frutos del bosque|cereza|mango|pina|platano|banana|melocoton|nectarina|albaricoque|manzana|pera\b|uva|limon|naranja|mandarina|kiwi|coco|sandia|melon|fruta|acai|smoothie/, 'fruit'],
+  [/brocoli|coliflor|espinaca|acelga|kale|repollo|judia verde|vaina|guisante|haba|edamame|zanahoria|maiz|pimiento|berenjena|calabacin|calabaza|champinon|seta|cebolla|puerro|ajo|tomate|sofrito|verdura|menestra|alcachofa|esparrago|patata|boniato|hierba|perejil|albahaca|cilantro/, 'veg'],
+  [/pan\b|barra|baguette|chapata|croissant|bagel|masa|hojaldre|pasta|arroz|fideo|tortita|gofre/, 'carbs'],
+]
+export function guessCategory(name: string): FoodCategory {
+  const n = norm(name)
+  return CATEGORY_RULES.find(([re]) => re.test(n))?.[1] ?? 'other'
+}
+export function categoryOf(f: FreezerItem): FoodCategory {
+  return f.category ?? guessCategory(f.name)
 }

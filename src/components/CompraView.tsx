@@ -150,10 +150,10 @@ export default function CompraView() {
               </div>
             </div>
             <MenuPlanner from={from} to={to} collapseAfter={7} />
-            <FreezerBox onOpen={() => setSub('congelador')} />
           </section>
           <section className="space-y-3">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-[color:var(--color-text-dim)]">🧾 Lista de la compra</h2>
+            <FreezerBox onOpen={() => setSub('congelador')} />
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-[color:var(--color-text-dim)] pt-2">🧾 Lista de la compra</h2>
             <GenerateList from={from} to={to} />
             <ShoppingList />
           </section>

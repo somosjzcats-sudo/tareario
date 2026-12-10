@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, type ReactNode } from 'react'
 import { useCollection } from '../lib/useCollection'
 import { newId } from '../lib/ids'
-import type { Activity, FreezerItem, Habit, HabitLog, Improvement, ImprovementStatus, Meeting, MenuDay, OneOff, OneOffStatus, PersonId, Who, Recipe, ShoppingItem } from '../lib/types'
+import type { Activity, DrawerFill, FreezerItem, Habit, HabitLog, Improvement, ImprovementStatus, Meeting, MenuDay, OneOff, OneOffStatus, PersonId, Who, Recipe, ShoppingItem } from '../lib/types'
 import { mergeQty, norm, type ListLine } from '../lib/menu'
 import { logId } from '../lib/habits'
 
@@ -52,6 +52,9 @@ interface HomeCtx {
   saveFreezer: (f: FreezerItem) => Promise<void>
   deleteFreezer: (id: string) => Promise<void>
 
+  drawerFills: DrawerFill[]
+  saveDrawerFill: (d: DrawerFill) => Promise<void>
+
   shopping: ShoppingItem[]
   saveShopping: (i: ShoppingItem) => Promise<void>
   deleteShopping: (id: string) => Promise<void>
@@ -80,6 +83,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   const menuCol = useCollection<MenuDay>('menu')
   const freezerCol = useCollection<FreezerItem>('freezer')
   const shopCol = useCollection<ShoppingItem>('shop')
+  const drawerCol = useCollection<DrawerFill>('drawer')
   const menu = menuCol.items
   const freezer = freezerCol.items
   const recipes = recipeCol.items
@@ -224,6 +228,8 @@ export function HomeProvider({ children }: { children: ReactNode }) {
         freezer,
         saveFreezer: putFreezer,
         deleteFreezer: removeFreezer,
+        drawerFills: drawerCol.items,
+        saveDrawerFill: drawerCol.put,
         shopping,
         saveShopping: putShop,
         deleteShopping: shopCol.remove,
