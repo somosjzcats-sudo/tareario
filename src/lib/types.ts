@@ -200,6 +200,30 @@ export interface FreezerItem {
   /** Día del menú en que se cocinó (si vino de ahí). */
   fromDay: string | null
   addedAt: string
+  /** Tupper de comida hecha o ingrediente suelto (carne, verdura…). Por defecto, tupper. */
+  kind?: FreezerKind
+  /** Cajón del congelador; null = aún sin colocar. */
+  drawer?: DrawerId | null
+  /** Unidad de la cantidad para ingredientes («bolsas», «filetes», «g»…). */
+  unit?: string | null
+  /** Día en que se congeló (yyyy-MM-dd), para saber cuánto lleva dentro. */
+  frozenOn?: string | null
+  note?: string | null
+}
+
+export type FreezerKind = 'tupper' | 'ingredient'
+export type DrawerId = 'l1' | 'l2' | 'l3' | 'r1' | 'r2' | 'r3'
+export const DRAWERS: { id: DrawerId; name: string; short: string }[] = [
+  { id: 'l1', name: 'Izquierda arriba', short: 'Izq. arriba' },
+  { id: 'r1', name: 'Derecha arriba', short: 'Der. arriba' },
+  { id: 'l2', name: 'Izquierda medio', short: 'Izq. medio' },
+  { id: 'r2', name: 'Derecha medio', short: 'Der. medio' },
+  { id: 'l3', name: 'Izquierda abajo', short: 'Izq. abajo' },
+  { id: 'r3', name: 'Derecha abajo', short: 'Der. abajo' },
+]
+export function drawerName(id: DrawerId | null | undefined, short = false) {
+  const d = DRAWERS.find((x) => x.id === id)
+  return d ? (short ? d.short : d.name) : 'Sin colocar'
 }
 
 export interface ShoppingItem {

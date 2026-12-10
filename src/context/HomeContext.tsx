@@ -109,7 +109,7 @@ export function HomeProvider({ children }: { children: ReactNode }) {
         return
       }
       if (recipe && recipe.servings > 1 && !keepsBatch) {
-        await putFreezer({ id: batchId, recipeId: recipe.id, name: recipe.name, emoji: recipe.emoji, portions: recipe.servings - 1, fromDay: date, addedAt: new Date().toISOString() })
+        await putFreezer({ id: batchId, recipeId: recipe.id, name: recipe.name, emoji: recipe.emoji, portions: recipe.servings - 1, fromDay: date, addedAt: new Date().toISOString(), kind: 'tupper', drawer: null, frozenOn: date })
       }
       if (meal.kind === 'tupper' && meal.freezerId && meal.freezerId !== prev?.freezerId) {
         const f = freezer.find((x) => x.id === meal.freezerId)

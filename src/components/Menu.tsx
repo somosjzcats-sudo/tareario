@@ -3,8 +3,8 @@ import { es } from 'date-fns/locale'
 import { useMemo, useState } from 'react'
 import { todayStr } from '../context/DataContext'
 import { useHome } from '../context/HomeContext'
-import { newId } from '../lib/ids'
-import { freezerFor, ingredientsFor, norm } from '../lib/menu'
+import { findInFreezer, freezerFor, freezerIngredients, ingredientsFor, norm } from '../lib/menu'
+import { drawerName } from '../lib/types'
 import type { MealKind, MenuDay, Recipe } from '../lib/types'
 import { RecipeEditor, ShopTag } from './Recipes'
 
@@ -67,7 +67,12 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
   const [text, setText] = useState(current?.kind === 'free' || current?.kind === 'out' ? current.text ?? '' : '')
   const [creating, setCreating] = useState(false)
   const tuppers = freezerFor(freezer, date, current?.freezerId)
-  const found = recipes.filter((r) => !query.trim() || norm(r.name).includes(norm(query))).sort((a, b) => a.name.localeCompare(b.name))
+  const frozenIngs = useMemo(() => freezerIngredients(freezer), [freezer])
+  const usesFrozen = (r: Recipe) => [...new Set(r.ingredients.flatMap((i) => findInFreezer(i.name, frozenIngs).map((f) => f.name)))]
+  const found = recipes
+    .filter((r) => !query.trim() || norm(r.name).includes(norm(query)))
+    .map((r) => ({ r, frozen: usesFrozen(r) }))
+    .sort((a, b) => b.frozen.length - a.frozen.length || a.r.name.localeCompare(b.r.name))
 
   const pick = async (meal: Omit<MenuDay, 'id' | 'date'> | null) => {
     await setMeal(date, meal)
@@ -98,10 +103,13 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
         <div className="space-y-2">
           <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="🔎 Buscar en el recetario" aria-label="Buscar receta" className="w-full rounded-xl px-3 py-2 text-sm" style={inputStyle} autoFocus />
           <div className="max-h-56 overflow-y-auto space-y-1">
-            {found.map((r) => (
+            {found.map(({ r, frozen }) => (
               <button key={r.id} onClick={() => void pick({ kind: 'cook', recipeId: r.id, text: null, freezerId: null })} className="w-full flex items-center gap-2 px-2.5 py-2 rounded-xl text-left text-sm" style={{ background: current?.recipeId === r.id ? 'var(--color-meal-cook)' : 'var(--color-surface-2)' }}>
                 <span className="text-xl">{r.emoji}</span>
-                <span className="flex-1 truncate">{r.name}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block truncate">{r.name}</span>
+                  {frozen.length > 0 && <span className="block text-[10px] text-[color:var(--color-text-dim)] truncate">🧊 usa {frozen.join(', ')} del congelador</span>}
+                </span>
                 {r.servings > 1 && <span className="text-[11px] text-[color:var(--color-text-dim)]">🥡 da para {r.servings}</span>}
               </button>
             ))}
@@ -119,7 +127,7 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
           <div className="flex flex-wrap gap-2">
             {tuppers.map((f) => (
               <button key={f.id} onClick={() => void pick({ kind: 'tupper', recipeId: f.recipeId, text: f.name, freezerId: f.id })} className="px-3 py-2 rounded-xl text-sm font-medium" style={{ background: current?.freezerId === f.id ? 'var(--color-meal-tupper)' : 'var(--color-surface-2)' }}>
-                {f.emoji} {f.name} <span className="text-[11px] text-[color:var(--color-text-dim)]">×{f.portions}</span>
+                {f.emoji} {f.name} <span className="text-[11px] text-[color:var(--color-text-dim)]">×{f.portions} · {drawerName(f.drawer, true)}</span>
               </button>
             ))}
           </div>
@@ -193,46 +201,36 @@ export function MenuPlanner({ from, to, collapseAfter }: { from: string; to: str
   )
 }
 
-/** El congelador: tuppers disponibles, con + / − y alta manual. */
-export function FreezerBox() {
-  const { freezer, saveFreezer, deleteFreezer } = useHome()
-  const [name, setName] = useState('')
-  const [portions, setPortions] = useState(1)
-  const items = freezer.filter((f) => f.portions > 0).sort((a, b) => a.addedAt.localeCompare(b.addedAt))
-  const empty = freezer.filter((f) => f.portions <= 0 && !f.fromDay)
+/** Resumen del congelador para el menú: los tuppers que hay (con su cajón)
+ * y cuántos ingredientes. El inventario completo está en Compra › Congelador. */
+export function FreezerBox({ onOpen }: { onOpen?: () => void }) {
+  const { freezer, saveFreezer } = useHome()
+  const tuppers = freezer.filter((f) => (f.kind ?? 'tupper') === 'tupper' && f.portions > 0).sort((a, b) => a.addedAt.localeCompare(b.addedAt))
+  const ings = freezer.filter((f) => f.kind === 'ingredient' && f.portions > 0)
 
   return (
     <div className="rounded-2xl border p-3 space-y-2" style={{ background: 'var(--color-freezer)', borderColor: 'var(--color-border)' }}>
-      <h3 className="text-sm font-semibold">🧊 Congelador</h3>
-      {items.length === 0 && <p className="text-xs text-[color:var(--color-text-dim)]">Vacío. Al cocinar una receta que da para varias comidas, lo que sobra aparece aquí.</p>}
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold">🧊 Tuppers en el congelador</h3>
+        {onOpen && <button onClick={onOpen} className="text-xs font-semibold" style={{ color: 'var(--color-jef)' }}>Ver el congelador →</button>}
+      </div>
+      {tuppers.length === 0 && <p className="text-xs text-[color:var(--color-text-dim)]">No hay tuppers. Al cocinar una receta que da para varias comidas, lo que sobra aparece aquí.</p>}
       <ul className="space-y-1">
-        {items.map((f) => (
+        {tuppers.map((f) => (
           <li key={f.id} className="flex items-center gap-2 text-sm rounded-xl px-2 py-1" style={{ background: 'var(--color-surface)' }}>
             <span className="text-lg">{f.emoji}</span>
-            <span className="flex-1 truncate">{f.name}{f.fromDay ? <span className="text-[10px] text-[color:var(--color-text-dim)]"> · {format(parseISO(f.fromDay), 'd MMM', { locale: es })}</span> : null}</span>
-            <button onClick={() => void saveFreezer({ ...f, portions: f.portions - 1 })} aria-label={`Quitar un tupper de ${f.name}`} className="w-7 h-7 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>−</button>
+            <span className="flex-1 min-w-0 truncate">{f.name} <span className="text-[10px] text-[color:var(--color-text-dim)]">· {drawerName(f.drawer, true)}</span></span>
+            <button onClick={() => void saveFreezer({ ...f, portions: f.portions - 1 })} aria-label={`Quitar un tupper de ${f.name}`} className="w-8 h-8 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>−</button>
             <span className="w-5 text-center font-semibold">{f.portions}</span>
-            <button onClick={() => void saveFreezer({ ...f, portions: f.portions + 1 })} aria-label={`Añadir un tupper de ${f.name}`} className="w-7 h-7 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>+</button>
+            <button onClick={() => void saveFreezer({ ...f, portions: f.portions + 1 })} aria-label={`Añadir un tupper de ${f.name}`} className="w-8 h-8 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>+</button>
           </li>
         ))}
       </ul>
-      {empty.length > 0 && (
-        <button onClick={() => empty.forEach((f) => void deleteFreezer(f.id))} className="text-[11px] underline text-[color:var(--color-text-dim)]">Limpiar los que se acabaron ({empty.length})</button>
+      {ings.length > 0 && (
+        <p className="text-[11px] text-[color:var(--color-text-dim)]">
+          🥩 También hay: {ings.slice(0, 8).map((f) => `${f.emoji} ${f.name}`).join(', ')}{ings.length > 8 ? '…' : ''}
+        </p>
       )}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault()
-          if (!name.trim()) return
-          void saveFreezer({ id: newId('fz'), recipeId: null, name: name.trim(), emoji: '🥡', portions: Math.max(1, portions), fromDay: null, addedAt: new Date().toISOString() })
-          setName('')
-          setPortions(1)
-        }}
-        className="flex gap-1.5"
-      >
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Añadir tupper a mano" aria-label="Nombre del tupper" className="flex-1 min-w-0 rounded-xl px-2.5 py-1.5 text-xs" style={inputStyle} />
-        <input type="number" min={1} value={portions} onChange={(e) => setPortions(Number(e.target.value) || 1)} aria-label="Raciones" className="w-14 rounded-xl px-2 py-1.5 text-xs" style={inputStyle} />
-        <button type="submit" disabled={!name.trim()} className="px-2.5 rounded-xl text-xs font-semibold disabled:opacity-50" style={{ background: 'var(--color-accent)', color: 'white' }}>➕</button>
-      </form>
     </div>
   )
 }
@@ -240,8 +238,9 @@ export function FreezerBox() {
 /** «Generar lista»: junta los ingredientes de las recetas del rango, deja
  * quitar lo que ya hay en casa y lo añade a la lista de la compra. */
 export function GenerateList({ from, to, onAdded }: { from: string; to: string; onAdded?: () => void }) {
-  const { menu, addToShopping } = useHome()
+  const { menu, addToShopping, freezer } = useHome()
   const recipesById = useRecipesById()
+  const frozenIngs = useMemo(() => freezerIngredients(freezer), [freezer])
   const [open, setOpen] = useState(false)
   const [skip, setSkip] = useState<Set<string>>(new Set())
   const [added, setAdded] = useState<number | null>(null)
@@ -253,7 +252,7 @@ export function GenerateList({ from, to, onAdded }: { from: string; to: string; 
   if (!open) {
     return (
       <div className="space-y-1">
-        <button onClick={() => { setOpen(true); setAdded(null); setSkip(new Set()) }} disabled={lines.length === 0} className="w-full px-4 py-2.5 rounded-2xl text-sm font-semibold disabled:opacity-50" style={{ background: 'var(--color-accent)', color: 'white' }}>
+        <button onClick={() => { setOpen(true); setAdded(null); setSkip(new Set(lines.filter((l) => findInFreezer(l.name, frozenIngs).length > 0).map((l) => l.key))) }} disabled={lines.length === 0} className="w-full px-4 py-2.5 rounded-2xl text-sm font-semibold disabled:opacity-50" style={{ background: 'var(--color-accent)', color: 'white' }}>
           🛒 Generar lista de la compra
         </button>
         <p className="text-[11px] text-center text-[color:var(--color-text-dim)]">
@@ -266,7 +265,7 @@ export function GenerateList({ from, to, onAdded }: { from: string; to: string; 
   return (
     <div className="rounded-2xl border p-3 space-y-2" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <h3 className="text-sm font-semibold">🛒 ¿Qué hay que comprar?</h3>
-      <p className="text-[11px] text-[color:var(--color-text-dim)]">Desmarca lo que ya tenéis en casa.</p>
+      <p className="text-[11px] text-[color:var(--color-text-dim)]">Desmarca lo que ya tenéis en casa. Lo que hay en el congelador viene desmarcado.</p>
       <ul className="space-y-1 max-h-72 overflow-y-auto">
         {lines.map((l) => (
           <li key={l.key}>
@@ -275,6 +274,10 @@ export function GenerateList({ from, to, onAdded }: { from: string; to: string; 
               <span className={`flex-1 ${skip.has(l.key) ? 'line-through text-[color:var(--color-text-dim)]' : ''}`}>
                 {l.name}{l.qty ? <span className="text-[color:var(--color-text-dim)]"> · {l.qty}</span> : null}
                 <span className="block text-[10px] text-[color:var(--color-text-dim)]">{l.from.join(', ')}</span>
+                {(() => {
+                  const fz = findInFreezer(l.name, frozenIngs)
+                  return fz.length > 0 ? <span className="block text-[10px] font-semibold" style={{ color: 'var(--color-jef)' }}>🧊 Hay en el congelador: {fz.map((f) => `${f.portions}${f.unit ? ' ' + f.unit : ''} en ${drawerName(f.drawer, true)}`).join(', ')}</span> : null
+                })()}
               </span>
               <ShopTag shop={l.shop} />
             </label>
