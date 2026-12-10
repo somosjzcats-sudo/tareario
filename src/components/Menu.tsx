@@ -3,7 +3,7 @@ import { es } from 'date-fns/locale'
 import { useMemo, useState } from 'react'
 import { todayStr } from '../context/DataContext'
 import { useHome } from '../context/HomeContext'
-import { findInFreezer, freezerFor, freezerIngredients, ingredientsFor, norm } from '../lib/menu'
+import { findInFreezer, foodEmoji, freezerFor, freezerIngredients, ingredientsFor, norm } from '../lib/menu'
 import { drawerName } from '../lib/types'
 import type { MealKind, MenuDay, Recipe } from '../lib/types'
 import { RecipeEditor, ShopTag } from './Recipes'
@@ -127,7 +127,7 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
           <div className="flex flex-wrap gap-2">
             {tuppers.map((f) => (
               <button key={f.id} onClick={() => void pick({ kind: 'tupper', recipeId: f.recipeId, text: f.name, freezerId: f.id })} className="px-3 py-2 rounded-xl text-sm font-medium" style={{ background: current?.freezerId === f.id ? 'var(--color-meal-tupper)' : 'var(--color-surface-2)' }}>
-                {f.emoji} {f.name} <span className="text-[11px] text-[color:var(--color-text-dim)]">×{f.portions} · {drawerName(f.drawer, true)}</span>
+                {foodEmoji(f.name, f.emoji)} {f.name} <span className="text-[11px] text-[color:var(--color-text-dim)]">×{f.portions} · {drawerName(f.drawer, true)}</span>
               </button>
             ))}
           </div>
@@ -218,7 +218,7 @@ export function FreezerBox({ onOpen }: { onOpen?: () => void }) {
       <ul className="space-y-1">
         {tuppers.map((f) => (
           <li key={f.id} className="flex items-center gap-2 text-sm rounded-xl px-2 py-1" style={{ background: 'var(--color-surface)' }}>
-            <span className="text-lg">{f.emoji}</span>
+            <span className="text-lg">{foodEmoji(f.name, f.emoji)}</span>
             <span className="flex-1 min-w-0 truncate">{f.name} <span className="text-[10px] text-[color:var(--color-text-dim)]">· {drawerName(f.drawer, true)}</span></span>
             <button onClick={() => void saveFreezer({ ...f, portions: f.portions - 1 })} aria-label={`Quitar un tupper de ${f.name}`} className="w-8 h-8 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>−</button>
             <span className="w-5 text-center font-semibold">{f.portions}</span>
@@ -228,7 +228,7 @@ export function FreezerBox({ onOpen }: { onOpen?: () => void }) {
       </ul>
       {ings.length > 0 && (
         <p className="text-[11px] text-[color:var(--color-text-dim)]">
-          🥩 También hay: {ings.slice(0, 8).map((f) => `${f.emoji} ${f.name}`).join(', ')}{ings.length > 8 ? '…' : ''}
+          🥩 También hay: {ings.slice(0, 8).map((f) => `${foodEmoji(f.name, f.emoji)} ${f.name}`).join(', ')}{ings.length > 8 ? '…' : ''}
         </p>
       )}
     </div>

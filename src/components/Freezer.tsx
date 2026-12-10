@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react'
 import { todayStr } from '../context/DataContext'
 import { useHome } from '../context/HomeContext'
 import { newId } from '../lib/ids'
-import { findInFreezer, freezerIngredients, guessFoodEmoji, norm, shopMemory } from '../lib/menu'
+import { FOOD_EMOJI_GROUPS, GENERIC_FOOD_EMOJIS, findInFreezer, foodEmoji, freezerIngredients, guessFoodEmoji, norm, shopMemory } from '../lib/menu'
 import { DRAWERS, drawerName, type DrawerId, type FreezerItem, type FreezerKind } from '../lib/types'
 
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
@@ -56,7 +56,8 @@ function DrawerPicker({ value, onChange }: { value: DrawerId | null; onChange: (
 function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defaultDrawer: DrawerId | null; onDone: () => void }) {
   const { saveFreezer, recipes, shopping } = useHome()
   const [name, setName] = useState(item?.name ?? '')
-  const [emoji, setEmoji] = useState(item?.emoji ?? '')
+  const [emoji, setEmoji] = useState(item && !GENERIC_FOOD_EMOJIS.includes(item.emoji) ? item.emoji : '')
+  const [picking, setPicking] = useState(false)
   const [kind, setKind] = useState<FreezerKind>(item ? kindOf(item) : 'tupper')
   const [qty, setQty] = useState(item?.portions ?? 1)
   const [unit, setUnit] = useState(item?.unit ?? '')
@@ -68,7 +69,8 @@ function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defa
     const list = kind === 'tupper' ? recipes.map((r) => r.name) : [...shopMemory(recipes, shopping).keys(), ...recipes.flatMap((r) => r.ingredients.map((i) => i.name))]
     return [...new Set(list.map((x) => x.trim()).filter(Boolean))]
   }, [kind, recipes, shopping])
-  const shownEmoji = emoji || guessFoodEmoji(name, kind === 'tupper' ? '🥡' : '🧊')
+  const matchedRecipe = kind === 'tupper' ? recipes.find((r) => norm(r.name) === norm(name)) : undefined
+  const shownEmoji = emoji || matchedRecipe?.emoji || guessFoodEmoji(name, kind === 'tupper' ? '🥡' : '🧊')
 
   async function save(another: boolean) {
     if (!name.trim()) return
@@ -91,6 +93,7 @@ function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defa
       setSaved(name.trim())
       setName('')
       setEmoji('')
+      setPicking(false)
       setQty(1)
       setNote('')
     } else onDone()
@@ -116,9 +119,27 @@ function FreezerForm({ item, defaultDrawer, onDone }: { item?: FreezerItem; defa
       <label className="block text-xs font-medium space-y-1">
         <span>Qué es</span>
         <div className="flex gap-2">
-          <span className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-2xl" style={{ background: 'var(--color-freezer)' }} aria-hidden>{shownEmoji}</span>
+          <button type="button" onClick={() => setPicking((p) => !p)} aria-expanded={picking} aria-label="Elegir emoji" title="Elegir emoji" className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-2xl relative" style={{ background: 'var(--color-freezer)', outline: picking ? '2px solid var(--color-jef)' : 'none' }}>
+            {shownEmoji}
+            <span className="absolute -bottom-1 -right-1 text-[10px] rounded-full w-4 h-4 flex items-center justify-center" style={{ background: 'var(--color-surface)' }}>✏️</span>
+          </button>
           <input list="freezer-suggest" value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === 'tupper' ? 'Lentejas, albóndigas…' : 'Pechugas de pollo, guisantes…'} className="flex-1 min-w-0 rounded-xl px-3 py-2 text-base" style={inputStyle} autoFocus={!item} />
         </div>
+        {picking && (
+          <div className="rounded-xl p-2 space-y-1.5 mt-1" style={{ background: 'var(--color-freezer)' }}>
+            {FOOD_EMOJI_GROUPS.map((g) => (
+              <div key={g.label}>
+                <p className="text-[10px] font-semibold text-[color:var(--color-text-dim)] mb-0.5">{g.label}</p>
+                <div className="flex flex-wrap gap-0.5">
+                  {g.emojis.map((em) => (
+                    <button type="button" key={em} onClick={() => { setEmoji(em); setPicking(false) }} aria-pressed={shownEmoji === em} className="w-9 h-9 rounded-lg text-xl" style={{ background: shownEmoji === em ? 'var(--color-surface)' : 'transparent' }}>{em}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+            {emoji && <button type="button" onClick={() => { setEmoji(''); setPicking(false) }} className="text-[11px] underline text-[color:var(--color-text-dim)]">Que lo elija solo según el nombre</button>}
+          </div>
+        )}
         <datalist id="freezer-suggest">{suggestions.map((s) => <option key={s} value={s} />)}</datalist>
       </label>
 
@@ -180,7 +201,7 @@ function FreezerRow({ item, showDrawer }: { item: FreezerItem; showDrawer?: bool
     <li className="rounded-2xl border" style={{ background: empty ? 'var(--color-surface-2)' : 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
       <div className="flex items-center gap-2.5 p-2.5">
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex-1 min-w-0 flex items-center gap-2.5 text-left">
-          <span className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-2xl" style={{ background: KIND_INFO[kindOf(item)].bg, opacity: empty ? 0.5 : 1 }}>{item.emoji}</span>
+          <span className="w-11 h-11 shrink-0 rounded-xl flex items-center justify-center text-2xl" style={{ background: KIND_INFO[kindOf(item)].bg, opacity: empty ? 0.5 : 1 }}>{foodEmoji(item.name, item.emoji)}</span>
           <span className="min-w-0">
             <span className={`block text-sm font-semibold truncate ${empty ? 'line-through text-[color:var(--color-text-dim)]' : ''}`}>{item.name}</span>
             <span className="block text-[11px] text-[color:var(--color-text-dim)] truncate">
@@ -289,7 +310,7 @@ export default function FreezerView() {
                     <span className="text-xs font-bold">{d.name}</span>
                     <span className="text-[11px] font-semibold text-[color:var(--color-text-dim)]">{items.length}</span>
                   </span>
-                  <span className="text-lg leading-tight tracking-tight">{items.length === 0 ? <span className="text-[11px] text-[color:var(--color-text-dim)]">vacío</span> : items.slice(0, 7).map((f) => f.emoji).join('')}{items.length > 7 ? '…' : ''}</span>
+                  <span className="text-lg leading-tight tracking-tight">{items.length === 0 ? <span className="text-[11px] text-[color:var(--color-text-dim)]">vacío</span> : items.slice(0, 7).map((f) => foodEmoji(f.name, f.emoji)).join('')}{items.length > 7 ? '…' : ''}</span>
                 </button>
               )
             })}
