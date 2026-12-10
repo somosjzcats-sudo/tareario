@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useHome } from '../context/HomeContext'
-import { knownShops, norm, shopColor, shopEmoji, shopLabel, shopMemory } from '../lib/menu'
+import { NO_SHOP, knownShops, shopColors, shopEmoji, shopLabel } from '../lib/menu'
+import { ShopSelect } from './Recipes'
 import { newId } from '../lib/ids'
 import { defaultMenuRange, FreezerBox, GenerateList, MenuPlanner } from './Menu'
 import { RecipesView } from './Recipes'
@@ -19,7 +20,6 @@ export function ShoppingList() {
   const [shop, setShop] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const shops = useMemo(() => knownShops(recipes, shopping), [recipes, shopping])
-  const memory = useMemo(() => shopMemory(recipes, shopping), [recipes, shopping])
 
   const inList = useMemo(() => [...new Set(shopping.map((s) => shopLabel(s.shop)))].sort(), [shopping])
   const visible = shopping.filter((s) => !filter || shopLabel(s.shop) === filter)
@@ -41,17 +41,16 @@ export function ShoppingList() {
         onSubmit={(e) => {
           e.preventDefault()
           if (!name.trim()) return
-          void saveShopping({ id: newId('c'), name: name.trim(), qty: qty.trim() || null, shop: shop.trim() || (filter && filter !== 'Sin súper' ? filter : ''), bought: false, from: [], addedAt: new Date().toISOString() })
+          void saveShopping({ id: newId('c'), name: name.trim(), qty: qty.trim() || null, shop: shop.trim(), bought: false, from: [], addedAt: new Date().toISOString() })
           setName('')
           setQty('')
           setShop('')
         }}
         className="grid grid-cols-[1fr_5rem] md:grid-cols-[1fr_5rem_8rem_auto] gap-1.5"
       >
-        <datalist id="shops-list-buy">{shops.map((s) => <option key={s} value={s} />)}</datalist>
-        <input value={name} onChange={(e) => setName(e.target.value)} onBlur={() => !shop && memory.get(norm(name)) && setShop(memory.get(norm(name))!)} placeholder="➕ Añadir algo a la lista" aria-label="Artículo" className="rounded-xl px-3 py-2 text-sm min-w-0" style={inputStyle} />
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="➕ Añadir algo a la lista" aria-label="Artículo" className="rounded-xl px-3 py-2 text-sm min-w-0" style={inputStyle} />
         <input value={qty} onChange={(e) => setQty(e.target.value)} placeholder="Cant." aria-label="Cantidad" className="rounded-xl px-2.5 py-2 text-sm min-w-0" style={inputStyle} />
-        <input value={shop} onChange={(e) => setShop(e.target.value)} list="shops-list-buy" placeholder="Súper" aria-label="Súper" className="rounded-xl px-2.5 py-2 text-sm min-w-0" style={inputStyle} />
+        <ShopSelect value={shop} shops={shops} onChange={setShop} />
         <button type="submit" disabled={!name.trim()} className="px-3 py-2 rounded-xl text-sm font-semibold disabled:opacity-50" style={{ background: 'var(--color-accent)', color: 'white' }}>Añadir</button>
       </form>
 
@@ -61,8 +60,8 @@ export function ShoppingList() {
             Todo · {pending}
           </button>
           {inList.map((s) => (
-            <button key={s} onClick={() => setFilter(filter === s ? null : s)} aria-pressed={filter === s} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: shopColor(s === 'Sin súper' ? '' : s), outline: filter === s ? '2px solid var(--color-text)' : 'none' }}>
-              {shopEmoji(s === 'Sin súper' ? '' : s)} {s} · {shopping.filter((x) => !x.bought && shopLabel(x.shop) === s).length}
+            <button key={s} onClick={() => setFilter(filter === s ? null : s)} aria-pressed={filter === s} className="px-3 py-1 rounded-full text-xs font-semibold" style={{ background: filter === s ? shopColors(s).fg : shopColors(s).bg, color: filter === s ? 'white' : 'var(--color-text)', border: `1.5px solid ${shopColors(s).fg}` }}>
+              {shopEmoji(s === NO_SHOP ? '' : s)} {s} · {shopping.filter((x) => !x.bought && shopLabel(x.shop) === s).length}
             </button>
           ))}
         </div>
@@ -78,8 +77,8 @@ export function ShoppingList() {
 
       {groups.map(([s, items]) => (
         <section key={s} className="rounded-2xl border overflow-hidden" style={{ borderColor: 'var(--color-border)', background: 'var(--color-surface)' }}>
-          <h3 className="px-3 py-2 text-sm font-semibold" style={{ background: shopColor(s === 'Sin súper' ? '' : s) }}>
-            {shopEmoji(s === 'Sin súper' ? '' : s)} {s} <span className="font-normal text-[color:var(--color-text-dim)]">· {items.filter((i) => !i.bought).length} por comprar</span>
+          <h3 className="px-3 py-2 text-sm font-semibold" style={{ background: shopColors(s).bg, borderLeft: `5px solid ${shopColors(s).fg}` }}>
+            {shopEmoji(s === NO_SHOP ? '' : s)} {s} <span className="font-normal text-[color:var(--color-text-dim)]">· {items.filter((i) => !i.bought).length} por comprar</span>
           </h3>
           <ul>
             {items.map((i) => (

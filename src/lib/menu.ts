@@ -1,36 +1,65 @@
 import type { FoodCategory, FreezerItem, Ingredient, MenuDay, Recipe, ShoppingItem } from './types'
 
 export const DEFAULT_SHOPS = ['Mercadona', 'Lidl', 'Mercado']
-export const NO_SHOP = 'Sin súper'
+/** Sin súper concreto: se puede comprar en cualquiera (lo normal). */
+export const NO_SHOP = 'Cualquiera'
 
-const SHOP_COLORS = ['#FCE4EC', '#E1EDFC', '#E3F6EC', '#FFF0DC', '#EFE6FB', '#FFF8C9', '#FDE2D6']
-const SHOP_EMOJIS: Record<string, string> = { mercadona: '🛒', lidl: '🧺', mercado: '🥕', carrefour: '🛍️', aldi: '🧺', dia: '🏪', fruteria: '🍎', 'frutería': '🍎', carniceria: '🥩', 'carnicería': '🥩', panaderia: '🥖', 'panadería': '🥖' }
+/** Colores por súper: fondo suave y color fuerte para el borde/punto. */
+const FIXED_SHOP_COLORS: Record<string, { bg: string; fg: string }> = {
+  mercadona: { bg: '#DDF3E4', fg: '#199E70' },
+  lidl: { bg: '#DCEBFF', fg: '#2F6FD6' },
+  mercado: { bg: '#FFE9D2', fg: '#D9822B' },
+  carrefour: { bg: '#E6E0FF', fg: '#5B4FC9' },
+}
+const SHOP_PALETTE: { bg: string; fg: string }[] = [
+  { bg: '#FCE4EC', fg: '#D55181' },
+  { bg: '#FFF6C7', fg: '#B8930B' },
+  { bg: '#D9F5F2', fg: '#1A9C90' },
+  { bg: '#FDE0DC', fg: '#D64545' },
+  { bg: '#EFE6FB', fg: '#8B5CD6' },
+  { bg: '#E8F6D5', fg: '#5E9E1F' },
+  { bg: '#E0F0FA', fg: '#2B8CC4' },
+  { bg: '#FBE7D9', fg: '#B5652E' },
+]
+const ANY_SHOP_COLOR = { bg: '#F1ECEA', fg: '#7A6672' }
+const SHOP_EMOJIS: Record<string, string> = { mercadona: '🏪', lidl: '🧺', mercado: '🥕', carrefour: '🛍️', aldi: '🧺', dia: '🏪', fruteria: '🍎', 'frutería': '🍎', carniceria: '🥩', 'carnicería': '🥩', panaderia: '🥖', 'panadería': '🥖' }
 
 export function norm(s: string) {
   return s.trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
 }
 
+export function isAnyShop(shop: string) {
+  const k = norm(shop)
+  return !k || k === norm(NO_SHOP) || k === 'sin super'
+}
+
 export function shopLabel(shop: string) {
-  return shop.trim() || NO_SHOP
+  return isAnyShop(shop) ? NO_SHOP : shop.trim()
+}
+
+export function shopColors(shop: string) {
+  if (isAnyShop(shop)) return ANY_SHOP_COLOR
+  const key = norm(shop)
+  if (FIXED_SHOP_COLORS[key]) return FIXED_SHOP_COLORS[key]
+  let h = 0
+  for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0
+  return SHOP_PALETTE[h % SHOP_PALETTE.length]
 }
 
 export function shopColor(shop: string) {
-  const key = norm(shop)
-  let h = 0
-  for (const c of key) h = (h * 31 + c.charCodeAt(0)) >>> 0
-  return SHOP_COLORS[h % SHOP_COLORS.length]
+  return shopColors(shop).bg
 }
 
 export function shopEmoji(shop: string) {
-  return SHOP_EMOJIS[norm(shop)] ?? (shop.trim() ? '🏬' : '❔')
+  return isAnyShop(shop) ? '🛒' : (SHOP_EMOJIS[norm(shop)] ?? '🏬')
 }
 
 /** Todos los súper conocidos: los de siempre más los que aparecen en recetas y lista. */
 export function knownShops(recipes: Recipe[], shopping: ShoppingItem[]) {
   const seen = new Map<string, string>()
   for (const s of DEFAULT_SHOPS) seen.set(norm(s), s)
-  for (const r of recipes) for (const i of r.ingredients) if (i.shop.trim()) seen.set(norm(i.shop), i.shop.trim())
-  for (const i of shopping) if (i.shop.trim()) seen.set(norm(i.shop), i.shop.trim())
+  for (const r of recipes) for (const i of r.ingredients) if (!isAnyShop(i.shop)) seen.set(norm(i.shop), i.shop.trim())
+  for (const i of shopping) if (!isAnyShop(i.shop)) seen.set(norm(i.shop), i.shop.trim())
   return [...seen.values()]
 }
 

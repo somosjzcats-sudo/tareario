@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useHome } from '../context/HomeContext'
 import { newId } from '../lib/ids'
-import { knownShops, norm, shopColor, shopEmoji, shopLabel, shopMemory } from '../lib/menu'
+import { NO_SHOP, isAnyShop, knownShops, norm, shopColors, shopEmoji, shopLabel } from '../lib/menu'
 import { RECIPE_CATEGORIES, type Ingredient, type Recipe, type RecipeCategory } from '../lib/types'
 import { RichText, RichTextEditor } from './RichNotes'
 
@@ -22,7 +22,6 @@ export function RecipeEditor({ recipe, initialName = '', onSaved, onCancel }: { 
   const [ings, setIngs] = useState<Ingredient[]>(recipe?.ingredients.length ? recipe.ingredients : [{ name: '', qty: null, shop: '' }])
   const [saving, setSaving] = useState(false)
   const shops = useMemo(() => knownShops(recipes, shopping), [recipes, shopping])
-  const memory = useMemo(() => shopMemory(recipes, shopping), [recipes, shopping])
   const knownNames = useMemo(() => [...new Set(recipes.flatMap((r) => r.ingredients.map((i) => i.name.trim())).filter(Boolean))], [recipes])
 
   const setIng = (i: number, patch: Partial<Ingredient>) => setIngs((cur) => cur.map((x, j) => (j === i ? { ...x, ...patch } : x)))
@@ -94,7 +93,6 @@ export function RecipeEditor({ recipe, initialName = '', onSaved, onCancel }: { 
 
       <div className="space-y-2">
         <p className="text-xs font-medium">🥕 Ingredientes</p>
-        <datalist id="shops-list">{shops.map((s) => <option key={s} value={s} />)}</datalist>
         <datalist id="ing-list">{knownNames.map((s) => <option key={s} value={s} />)}</datalist>
         {ings.map((ing, i) => (
           <div key={i} className="grid grid-cols-[1fr_5.5rem_auto] md:grid-cols-[1fr_6rem_9rem_auto] gap-1.5 items-center">
@@ -103,13 +101,12 @@ export function RecipeEditor({ recipe, initialName = '', onSaved, onCancel }: { 
               list="ing-list"
               value={ing.name}
               onChange={(e) => setIng(i, { name: e.target.value })}
-              onBlur={() => !ing.shop && memory.get(norm(ing.name)) && setIng(i, { shop: memory.get(norm(ing.name)) })}
               placeholder="Ingrediente"
               className="rounded-xl px-2.5 py-1.5 text-sm min-w-0"
               style={inputStyle}
             />
             <input aria-label="Cantidad" value={ing.qty ?? ''} onChange={(e) => setIng(i, { qty: e.target.value })} placeholder="Cantidad" className="rounded-xl px-2.5 py-1.5 text-sm min-w-0" style={inputStyle} />
-            <input aria-label="Súper" list="shops-list" value={ing.shop} onChange={(e) => setIng(i, { shop: e.target.value })} placeholder="Súper" className="rounded-xl px-2.5 py-1.5 text-sm min-w-0 col-span-2 md:col-span-1 order-last md:order-none" style={inputStyle} />
+            <ShopSelect value={ing.shop} shops={shops} onChange={(shop) => setIng(i, { shop })} className="col-span-2 md:col-span-1 order-last md:order-none" />
             <button type="button" onClick={() => setIngs((cur) => cur.filter((_, j) => j !== i))} aria-label={`Quitar ${ing.name || 'ingrediente'}`} className="w-8 h-8 rounded-lg text-sm text-[color:var(--color-text-dim)]">✕</button>
           </div>
         ))}
@@ -134,10 +131,46 @@ export function RecipeEditor({ recipe, initialName = '', onSaved, onCancel }: { 
 }
 
 export function ShopTag({ shop }: { shop: string }) {
+  const c = shopColors(shop)
   return (
-    <span className="inline-flex items-center gap-1 text-[10px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: shopColor(shop), color: 'var(--color-text)' }}>
-      {shopEmoji(shop)} {shopLabel(shop)}
+    <span className="inline-flex items-center gap-1 text-[10px] font-semibold rounded-full px-2 py-0.5 whitespace-nowrap" style={{ background: c.bg, color: 'var(--color-text)', border: `1px solid ${c.fg}55` }}>
+      <span className="w-1.5 h-1.5 rounded-full" style={{ background: c.fg }} aria-hidden />
+      {shopLabel(shop)}
     </span>
+  )
+}
+
+/** Súper donde se compra: «Cualquiera» por defecto; cambiarlo es una elección
+ * consciente. «➕ Otro súper…» deja escribir uno nuevo. */
+export function ShopSelect({ value, shops, onChange, className = '' }: { value: string; shops: string[]; onChange: (shop: string) => void; className?: string }) {
+  const [custom, setCustom] = useState(false)
+  const c = shopColors(value)
+  if (custom) {
+    return (
+      <span className={`flex gap-1 min-w-0 ${className}`}>
+        <input autoFocus value={value} onChange={(e) => onChange(e.target.value)} onBlur={() => setCustom(false)} placeholder="Nombre del súper" aria-label="Súper nuevo" className="flex-1 min-w-0 rounded-xl px-2.5 py-1.5 text-sm" style={inputStyle} />
+      </span>
+    )
+  }
+  const known = isAnyShop(value) || shops.some((s) => norm(s) === norm(value))
+  return (
+    <select
+      aria-label="Súper"
+      value={isAnyShop(value) ? '' : value}
+      onChange={(e) => {
+        if (e.target.value === '__new') {
+          onChange('')
+          setCustom(true)
+        } else onChange(e.target.value)
+      }}
+      className={`rounded-xl px-2 py-1.5 text-sm min-w-0 font-semibold ${className}`}
+      style={{ background: c.bg, border: `1px solid ${c.fg}88`, color: 'var(--color-text)' }}
+    >
+      <option value="">{shopEmoji('')} {NO_SHOP}</option>
+      {shops.map((s) => <option key={s} value={s}>{shopEmoji(s)} {s}</option>)}
+      {!known && <option value={value}>{value}</option>}
+      <option value="__new">➕ Otro súper…</option>
+    </select>
   )
 }
 
