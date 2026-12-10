@@ -3,7 +3,7 @@ import { es } from 'date-fns/locale'
 import { useMemo, useState } from 'react'
 import { todayStr } from '../context/DataContext'
 import { useHome } from '../context/HomeContext'
-import { categoryOf, findInFreezer, foodEmoji, freezerFor, freezerIngredients, ingredientsFor, norm } from '../lib/menu'
+import { categoryOf, findInFreezer, foodEmoji, freezerFor, guessFoodEmoji, freezerIngredients, ingredientsFor, norm } from '../lib/menu'
 import { FOOD_CATEGORIES, drawerName, type FoodCategory } from '../lib/types'
 import type { MealKind, MenuDay, Recipe } from '../lib/types'
 import { RecipeEditor, ShopTag } from './Recipes'
@@ -17,7 +17,7 @@ function ymd(d: Date) {
 const KIND_INFO: Record<MealKind, { emoji: string; label: string; bg: string }> = {
   cook: { emoji: '🍳', label: 'Cocinar', bg: 'var(--color-meal-cook)' },
   tupper: { emoji: '🥡', label: 'Tupper', bg: 'var(--color-meal-tupper)' },
-  free: { emoji: '✏️', label: 'A mano', bg: 'var(--color-meal-free)' },
+  free: { emoji: '🍱', label: 'Sin receta', bg: 'var(--color-meal-free)' },
   out: { emoji: '🍴', label: 'Fuera', bg: 'var(--color-meal-out)' },
 }
 
@@ -29,7 +29,10 @@ export function mealText(m: MenuDay | undefined, recipesById: Map<string, Recipe
   }
   if (m.kind === 'tupper') return { emoji: '🥡', text: `Tupper${m.text ? ` de ${m.text}` : ''}` }
   if (m.kind === 'out') return { emoji: '🍴', text: m.text || 'Comemos fuera' }
-  return { emoji: '✏️', text: m.text || 'Algo rico' }
+  // «Sin receta»: si el texto empieza por un emoji se usa ese; si no, se adivina.
+  const lead = m.text?.match(/^(\p{Extended_Pictographic}\uFE0F?)\s*(.*)$/u)
+  if (lead) return { emoji: lead[1], text: lead[2] || 'Algo rico' }
+  return { emoji: guessFoodEmoji(m.text ?? '', '🍽️'), text: m.text || 'Algo rico' }
 }
 
 export function useRecipesById() {
@@ -134,6 +137,16 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
         </div>
       )}
 
+      {kind === 'free' && (
+        <div className="space-y-1.5">
+          <p className="text-[11px] text-[color:var(--color-text-dim)]">Un plato para ese día que no se guarda en el recetario ni añade nada a la compra.</p>
+          <div className="flex flex-wrap gap-1.5">
+            {['🍱 Sobras', '🧀 Picoteo', '🥗 Ensalada', '🥪 Bocadillos', '🍳 Huevos', '🍕 Pizza'].map((q) => (
+              <button key={q} type="button" onClick={() => void pick({ kind: 'free', recipeId: null, text: q, freezerId: null })} className="px-3 py-1.5 rounded-full text-xs font-semibold" style={{ background: 'var(--color-meal-free)' }}>{q}</button>
+            ))}
+          </div>
+        </div>
+      )}
       {(kind === 'free' || kind === 'out') && (
         <form
           onSubmit={(e) => {
@@ -142,7 +155,7 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
           }}
           className="flex gap-2"
         >
-          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'out' ? 'Comida con la familia, restaurante…' : 'Ensalada, sobras…'} aria-label="Qué se come" className="flex-1 rounded-xl px-3 py-2 text-sm" style={inputStyle} autoFocus />
+          <input value={text} onChange={(e) => setText(e.target.value)} placeholder={kind === 'out' ? 'Comida con la familia, restaurante…' : 'O escribe lo que sea: sobras de lentejas…'} aria-label="Qué se come" className="flex-1 rounded-xl px-3 py-2 text-sm" style={inputStyle} autoFocus />
           <button type="submit" className="px-3 py-2 rounded-xl text-sm font-semibold" style={{ background: 'var(--color-accent)', color: 'white' }}>Poner</button>
         </form>
       )}
