@@ -66,8 +66,11 @@ export function MealPicker({ date, onDone }: { date: string; onDone: () => void 
   const { menu, recipes, freezer, setMeal } = useHome()
   const current = menu.find((m) => m.date === date)
   const [kind, setKind] = useState<MealKind>(current?.kind ?? 'cook')
-  const [query, setQuery] = useState('')
+  // Un solo texto para todas las pestañas: lo escrito no se pierde al cambiar
+  // de «Cocinar» a «Sin receta», «Fuera»…
   const [text, setText] = useState(current?.kind === 'free' || current?.kind === 'out' ? current.text ?? '' : '')
+  const query = text
+  const setQuery = setText
   const [creating, setCreating] = useState(false)
   const tuppers = freezerFor(freezer, date, current?.freezerId)
   const frozenIngs = useMemo(() => freezerIngredients(freezer), [freezer])
