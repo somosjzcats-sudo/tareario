@@ -5,6 +5,7 @@ import { useHome } from '../context/HomeContext'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import { newId } from '../lib/ids'
 import type { Activity, Who } from '../lib/types'
+import { NewOneOffForm, OneOffDetail, OneOffRow } from './PendientesView'
 
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
 
@@ -15,11 +16,23 @@ export function whoColor(who: Who) {
   return who === 'both' ? 'var(--color-accent)' : PEOPLE_INFO[who].color
 }
 
+/** «sáb 12» o «vie 11 – dom 13» si dura varios días. */
+export function activityDates(a: Activity) {
+  const f = (d: string) => format(parseISO(d), 'EEE d', { locale: es })
+  return a.endDate && a.endDate !== a.date ? `${f(a.date)} – ${f(a.endDate)}` : f(a.date)
+}
+
 /** Actividad con check y notas (si no se pudo hacer o hubo un problema). */
 export function ActivityItem({ activity, showDate }: { activity: Activity; showDate?: boolean }) {
-  const { saveActivity, deleteActivity } = useHome()
+  const { saveActivity, deleteActivity, oneOffs, createOneOff } = useHome()
   const { me } = useProfile()
   const [open, setOpen] = useState(false)
+  const [editing, setEditing] = useState(false)
+  const [addingPrep, setAddingPrep] = useState(false)
+  const [openPrep, setOpenPrep] = useState<string | null>(null)
+  const prep = oneOffs.filter((o) => o.activityId === activity.id)
+  const prepOpen = prep.filter((o) => o.status !== 'done').length
+  const multiDay = !!activity.endDate && activity.endDate !== activity.date
   const [note, setNote] = useState('')
   const [confirmDelete, setConfirmDelete] = useState(false)
   const a = activity
@@ -39,15 +52,44 @@ export function ActivityItem({ activity, showDate }: { activity: Activity; showD
         <button onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex-1 min-w-0 text-left">
           <span className={`block text-sm font-medium ${a.done ? 'line-through text-[color:var(--color-text-dim)]' : ''}`}>{a.title}</span>
           <span className="block text-[11px] text-[color:var(--color-text-dim)]">
-            {showDate && <>{format(parseISO(a.date), "EEE d", { locale: es })} · </>}
+            {(showDate || multiDay) && <>{activityDates(a)} · </>}
             {a.time ? `${a.time} · ` : ''}
             <span style={{ color: whoColor(a.who) }}>{whoLabel(a.who)}</span>
             {a.notes.length > 0 && ` · 💬 ${a.notes.length}`}
+            {prep.length > 0 && ` · 📌 ${prep.length - prepOpen}/${prep.length}`}
           </span>
         </button>
       </div>
-      {open && (
+      {open && editing && (
+        <div className="px-3 pb-3 border-t pt-2" style={{ borderColor: 'var(--color-border)' }}>
+          <ActivityForm activity={a} defaultDate={a.date} onDone={() => setEditing(false)} />
+        </div>
+      )}
+      {open && !editing && (
         <div className="px-3 pb-3 space-y-2 border-t pt-2" style={{ borderColor: 'var(--color-border)' }}>
+          <div className="space-y-1.5">
+            <p className="text-[11px] font-semibold text-[color:var(--color-text-dim)]">📌 Para prepararlo</p>
+            {prep.map((o) => (
+              <div key={o.id} className="space-y-1.5">
+                <OneOffRow item={o} selected={openPrep === o.id} onClick={() => setOpenPrep(openPrep === o.id ? null : o.id)} />
+                {openPrep === o.id && <OneOffDetail item={o} onDeleted={() => setOpenPrep(null)} />}
+              </div>
+            ))}
+            {addingPrep ? (
+              <NewOneOffForm
+                defaultPerson={a.who}
+                defaultDueDate={a.date}
+                activityId={a.id}
+                onCancel={() => setAddingPrep(false)}
+                onCreate={async (d) => {
+                  await createOneOff(d)
+                  setAddingPrep(false)
+                }}
+              />
+            ) : (
+              <button onClick={() => setAddingPrep(true)} className="text-[11px] font-semibold" style={{ color: 'var(--color-accent)' }}>➕ Añadir tarea para prepararlo</button>
+            )}
+          </div>
           {a.notes.map((n) => (
             <p key={n.id} className="text-xs rounded-lg px-2.5 py-1.5" style={{ background: 'var(--color-surface-2)' }}>
               <span style={{ color: PEOPLE_INFO[n.author].color }}>{PEOPLE_INFO[n.author].name}:</span> {n.text}
@@ -73,7 +115,10 @@ export function ActivityItem({ activity, showDate }: { activity: Activity; showD
                 <button onClick={() => void deleteActivity(a.id)} className="px-2 py-1 rounded-md font-semibold" style={{ background: 'var(--color-danger)', color: 'var(--color-on-accent)' }}>Sí, borrar</button>
               </span>
             ) : (
-              <button onClick={() => setConfirmDelete(true)} className="text-[11px] underline text-[color:var(--color-text-dim)]">🗑️ Borrar actividad</button>
+              <span className="inline-flex gap-3">
+                <button onClick={() => setConfirmDelete(true)} className="text-[11px] underline text-[color:var(--color-text-dim)]">🗑️ Borrar</button>
+                <button onClick={() => setEditing(true)} className="text-[11px] font-semibold" style={{ color: 'var(--color-accent)' }}>✏️ Editar</button>
+              </span>
             )}
           </div>
         </div>
@@ -82,13 +127,14 @@ export function ActivityItem({ activity, showDate }: { activity: Activity; showD
   )
 }
 
-/** Formulario para apuntar una actividad en un día. */
-export function ActivityForm({ defaultDate, minDate, maxDate, onDone }: { defaultDate: string; minDate?: string; maxDate?: string; onDone?: () => void }) {
+/** Formulario para apuntar (o editar) una actividad: un día o varios. */
+export function ActivityForm({ activity, defaultDate, minDate, maxDate, onDone }: { activity?: Activity; defaultDate: string; minDate?: string; maxDate?: string; onDone?: () => void }) {
   const { saveActivity } = useHome()
-  const [title, setTitle] = useState('')
-  const [date, setDate] = useState(defaultDate)
-  const [time, setTime] = useState('')
-  const [who, setWho] = useState<Who>('both')
+  const [title, setTitle] = useState(activity?.title ?? '')
+  const [date, setDate] = useState(activity?.date ?? defaultDate)
+  const [endDate, setEndDate] = useState(activity?.endDate ?? '')
+  const [time, setTime] = useState(activity?.time ?? '')
+  const [who, setWho] = useState<Who>(activity?.who ?? 'both')
   const [err, setErr] = useState<string | null>(null)
 
   return (
@@ -96,17 +142,23 @@ export function ActivityForm({ defaultDate, minDate, maxDate, onDone }: { defaul
       onSubmit={async (e) => {
         e.preventDefault()
         if (!title.trim()) return setErr('Ponle un nombre.')
+        if (endDate && endDate < date) return setErr('El último día no puede ser antes del primero.')
+        const end = endDate && endDate !== date ? endDate : null
         try {
-          await saveActivity({ id: newId('a'), title: title.trim(), date, time: time || null, who, done: false, notes: [], createdAt: new Date().toISOString() })
-          setTitle('')
-          setTime('')
+          if (activity) await saveActivity({ ...activity, title: title.trim(), date, endDate: end, time: time || null, who })
+          else await saveActivity({ id: newId('a'), title: title.trim(), date, endDate: end, time: time || null, who, done: false, notes: [], createdAt: new Date().toISOString() })
+          if (!activity) {
+            setTitle('')
+            setTime('')
+            setEndDate('')
+          }
           setErr(null)
           onDone?.()
         } catch (ex) {
           setErr(ex instanceof Error ? ex.message : 'No se pudo guardar')
         }
       }}
-      className="rounded-xl border p-3 grid grid-cols-2 md:grid-cols-[2fr_1fr_1fr_1fr_auto] gap-2 items-end"
+      className="rounded-xl border p-3 grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-[2fr_1fr_1fr_1fr_1fr_auto] gap-2 items-end"
       style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
     >
       <label className="col-span-2 md:col-span-1 text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
@@ -116,6 +168,10 @@ export function ActivityForm({ defaultDate, minDate, maxDate, onDone }: { defaul
       <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
         Día
         <input type="date" value={date} min={minDate} max={maxDate} onChange={(e) => setDate(e.target.value)} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
+      </label>
+      <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
+        Hasta (si dura varios días)
+        <input type="date" value={endDate} min={date} onChange={(e) => setEndDate(e.target.value)} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
       </label>
       <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
         Hora (opcional)
@@ -129,10 +185,13 @@ export function ActivityForm({ defaultDate, minDate, maxDate, onDone }: { defaul
           <option value="jef">Jef</option>
         </select>
       </label>
-      <button type="submit" className="text-sm font-semibold px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
-        ➕ Añadir
-      </button>
-      {err && <p className="col-span-2 md:col-span-5 text-xs" style={{ color: 'var(--color-danger)' }}>{err}</p>}
+      <div className="flex gap-2">
+        {activity && <button type="button" onClick={onDone} className="text-sm px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-surface)' }}>Cancelar</button>}
+        <button type="submit" className="text-sm font-semibold px-3 py-1.5 rounded-lg" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
+          {activity ? 'Guardar' : '➕ Añadir'}
+        </button>
+      </div>
+      {err && <p className="col-span-2 md:col-span-3 2xl:col-span-6 text-xs" style={{ color: 'var(--color-danger)' }}>{err}</p>}
     </form>
   )
 }

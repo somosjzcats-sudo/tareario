@@ -4,6 +4,7 @@ import { knownShops, norm, shopColor, shopEmoji, shopLabel, shopMemory } from '.
 import { newId } from '../lib/ids'
 import { defaultMenuRange, FreezerBox, GenerateList, MenuPlanner } from './Menu'
 import { RecipesView } from './Recipes'
+import FreezerView from './Freezer'
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 
@@ -116,7 +117,7 @@ export function ShoppingList() {
 
 /** Pestaña Compra: menú + lista (en PC lado a lado) y recetario. */
 export default function CompraView() {
-  const [sub, setSub] = useState<'menu' | 'recetas'>('menu')
+  const [sub, setSub] = useState<'menu' | 'congelador' | 'recetas'>('menu')
   const [offset, setOffset] = useState(0)
   const { from, to } = defaultMenuRange(offset)
 
@@ -125,9 +126,9 @@ export default function CompraView() {
       <header className="flex items-center justify-between gap-3 mb-4 flex-wrap">
         <h1 className="text-xl font-semibold">Compra 🛒</h1>
         <div className="flex rounded-full p-1 gap-1" role="tablist" style={{ background: 'var(--color-surface-2)' }}>
-          {([['menu', '🍽️ Menú y lista'], ['recetas', '📖 Recetas']] as const).map(([id, label]) => (
-            <button key={id} role="tab" aria-selected={sub === id} onClick={() => setSub(id)} className="px-3.5 py-1.5 rounded-full text-sm font-semibold" style={{ background: sub === id ? 'var(--color-surface)' : 'transparent', color: sub === id ? 'var(--color-text)' : 'var(--color-text-dim)' }}>
-              {label}
+          {([['menu', '🍽️ Menú', ' y lista'], ['congelador', '🧊 Congelador', ''], ['recetas', '📖 Recetas', '']] as const).map(([id, label, more]) => (
+            <button key={id} role="tab" aria-selected={sub === id} onClick={() => setSub(id)} className="px-3 md:px-3.5 py-1.5 rounded-full text-sm font-semibold whitespace-nowrap" style={{ background: sub === id ? 'var(--color-surface)' : 'transparent', color: sub === id ? 'var(--color-text)' : 'var(--color-text-dim)' }}>
+              {label}<span className="hidden md:inline">{more}</span>
             </button>
           ))}
         </div>
@@ -135,6 +136,8 @@ export default function CompraView() {
 
       {sub === 'recetas' ? (
         <RecipesView />
+      ) : sub === 'congelador' ? (
+        <FreezerView />
       ) : (
         <div className="md:grid md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] md:gap-6 space-y-6 md:space-y-0 md:items-start">
           <section className="space-y-3">
@@ -147,7 +150,7 @@ export default function CompraView() {
               </div>
             </div>
             <MenuPlanner from={from} to={to} collapseAfter={7} />
-            <FreezerBox />
+            <FreezerBox onOpen={() => setSub('congelador')} />
           </section>
           <section className="space-y-3">
             <h2 className="text-sm font-semibold uppercase tracking-wide text-[color:var(--color-text-dim)]">🧾 Lista de la compra</h2>

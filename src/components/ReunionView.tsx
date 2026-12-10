@@ -6,7 +6,7 @@ import { useHome } from '../context/HomeContext'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import { compliance, habitPeople } from '../lib/habits'
 import { newId } from '../lib/ids'
-import type { Improvement, ImprovementStatus, Meeting, PersonId, RetroKind } from '../lib/types'
+import { activityOn, activityOverlaps, type Improvement, type ImprovementStatus, type Meeting, type PersonId, type RetroKind } from '../lib/types'
 import { ActivityForm, ActivityItem } from './Activities'
 import { NewOneOffForm, OneOffDetail, OneOffRow } from './PendientesView'
 
@@ -165,7 +165,7 @@ function RetroStep({ meeting, lastMeeting }: { meeting: Meeting; lastMeeting: Me
     if (list.length === 0) return '–'
     return `${Math.round((list.filter((o) => o.status === 'done').length / list.length) * 100)} %`
   }
-  const acts = activities.filter((a) => a.date >= from && a.date <= to)
+  const acts = activities.filter((a) => activityOverlaps(a, from, to))
   const closed = oneOffs.filter((o) => o.doneAt && o.doneAt.slice(0, 10) >= from && o.doneAt.slice(0, 10) <= meeting.date)
   const stillOpen = oneOffs.filter((o) => o.status !== 'done').length
   const activeHabits = habits.filter((h) => !h.archived)
@@ -293,13 +293,13 @@ function RetroColumn({ title, bg, items, onAdd, onRemove }: { title: string; bg:
 function AgendaStep({ meeting }: { meeting: Meeting }) {
   const { activities, oneOffs } = useHome()
   const days = eachDayOfInterval({ start: parseISO(meeting.planStart), end: parseISO(meeting.planEnd) }).map(ymd)
-  const inRange = activities.filter((a) => a.date >= meeting.planStart && a.date <= meeting.planEnd).sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')))
+  const inRange = activities.filter((a) => activityOverlaps(a, meeting.planStart, meeting.planEnd)).sort((a, b) => (a.date + (a.time ?? '')).localeCompare(b.date + (b.time ?? '')))
   return (
     <div className="space-y-4">
       <div className="overflow-x-auto">
         <div className="grid gap-1.5 min-w-[640px]" style={{ gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))` }}>
           {days.map((d) => {
-            const acts = inRange.filter((a) => a.date === d)
+            const acts = inRange.filter((a) => activityOn(a, d))
             const due = oneOffs.filter((o) => o.dueDate === d && o.status !== 'done')
             return (
               <div key={d} className="rounded-lg p-1.5 min-h-[110px] flex flex-col gap-1" style={{ background: 'var(--color-surface-2)' }}>

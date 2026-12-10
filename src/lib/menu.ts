@@ -95,5 +95,42 @@ function addLine(lines: Map<string, ListLine>, ing: Ingredient, from: string) {
 
 /** Tuppers que se pueden comer ese día (ya cocinados antes y con raciones). */
 export function freezerFor(freezer: FreezerItem[], date: string, keepId?: string | null) {
-  return freezer.filter((f) => (f.portions > 0 || f.id === keepId) && (!f.fromDay || f.fromDay < date))
+  return freezer.filter((f) => (f.kind ?? 'tupper') === 'tupper' && (f.portions > 0 || f.id === keepId) && (!f.fromDay || f.fromDay < date))
+}
+
+/** Ingredientes que hay en el congelador, por nombre normalizado. */
+export function freezerIngredients(freezer: FreezerItem[]) {
+  const m = new Map<string, FreezerItem[]>()
+  for (const f of freezer) {
+    if ((f.kind ?? 'tupper') !== 'ingredient' || f.portions <= 0) continue
+    const k = norm(f.name)
+    if (!m.has(k)) m.set(k, [])
+    m.get(k)!.push(f)
+  }
+  return m
+}
+
+/** ¿Este ingrediente de receta está en el congelador? (coincidencia flexible:
+ * «Pechuga de pollo» casa con «pollo»). */
+export function findInFreezer(name: string, ingredients: Map<string, FreezerItem[]>) {
+  const n = norm(name)
+  if (!n) return []
+  const exact = ingredients.get(n)
+  if (exact) return exact
+  for (const [k, list] of ingredients) {
+    if (k.length >= 4 && (n.includes(k) || k.includes(n))) return list
+  }
+  return []
+}
+
+const FOOD_EMOJI: [RegExp, string][] = [
+  [/pollo|pechuga|muslo|alita/, '🍗'], [/ternera|carne|filete|hamburguesa|chuleta|cerdo|lomo/, '🥩'], [/pescado|merluza|salmon|bacalao|atun|lubina|dorada/, '🐟'],
+  [/gamba|langostino|marisco|calamar|sepia|pulpo/, '🦐'], [/guisante|judia|verdura|brocoli|espinaca|acelga|menestra/, '🥦'], [/pan|baguette|barra/, '🥖'],
+  [/fruta|fresa|frambuesa|arandano|mango/, '🍓'], [/helado/, '🍨'], [/pizza/, '🍕'], [/lenteja|garbanzo|alubia|cocido|potaje/, '🍲'],
+  [/caldo|sopa|crema/, '🥣'], [/arroz|paella/, '🍚'], [/pasta|lasaña|macarron|espagueti/, '🍝'], [/croqueta/, '🧆'], [/empanada|empanadilla/, '🥟'],
+  [/salchicha|chorizo/, '🌭'], [/queso/, '🧀'], [/hielo/, '🧊'], [/tomate|sofrito/, '🍅'], [/cebolla|ajo/, '🧅'], [/pimiento/, '🫑'],
+]
+export function guessFoodEmoji(name: string, fallback = '🥡') {
+  const n = norm(name)
+  return FOOD_EMOJI.find(([re]) => re.test(n))?.[1] ?? fallback
 }
