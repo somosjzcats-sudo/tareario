@@ -2,6 +2,8 @@
 -- Pégalo en el SQL Editor de tu proyecto Supabase (Project > SQL Editor > New query) y ejecútalo.
 -- Si ya tenías el proyecto creado con una versión anterior de este esquema,
 -- usa en su lugar supabase/migration_auth.sql (no hace falta borrar nada).
+-- Después de crear las cuentas, ejecuta también supabase/migration_multihogar.sql
+-- (hogares, miembros y reglas por hogar).
 
 create table if not exists tasks (
   id text primary key,

@@ -1,4 +1,4 @@
-import { PAGE_SIZE, supabase, supabaseConfigured } from './supabase'
+import { PAGE_SIZE, hid, supabase, supabaseConfigured } from './supabase'
 import type { Occurrence, PersonId, TaskDef } from './types'
 import type { VacationRange } from './availability'
 import { TASKS as SEED_TASKS } from '../data/tasks'
@@ -179,37 +179,37 @@ function fromDbOcc(r: Record<string, unknown>): Occurrence {
 
 class SupabaseStore implements Store {
   async getTasks() {
-    const { data, error } = await supabase.from('tasks').select('*')
+    const { data, error } = await supabase.from('tasks').select('*').eq('household_id', hid())
     if (error) throw error
     let tasks: TaskDef[]
     if (!data || data.length === 0) {
-      await supabase.from('tasks').upsert(SEED_TASKS.map(toDbTask))
+      await supabase.from('tasks').upsert(SEED_TASKS.map((t) => ({ ...toDbTask(t), household_id: hid() })), { onConflict: 'household_id,id' })
       tasks = SEED_TASKS
     } else {
       tasks = data.map(fromDbTask)
     }
     // La persona fija de cada tarea se guarda aparte, en app_config, para no
     // tener que cambiar el esquema de la tabla tasks.
-    const fixed = await supabase.from('app_config').select('value').eq('key', 'task_fixed_people').maybeSingle()
+    const fixed = await supabase.from('app_config').select('value').eq('household_id', hid()).eq('key', 'task_fixed_people').maybeSingle()
     if (fixed.error) throw fixed.error
     let map = fixed.data?.value as Record<string, PersonId> | undefined
     if (!map || Object.keys(map).length === 0) {
       map = defaultFixedPeople(tasks)
-      await supabase.from('app_config').upsert({ key: 'task_fixed_people', value: map })
+      await supabase.from('app_config').upsert({ household_id: hid(), key: 'task_fixed_people', value: map }, { onConflict: 'household_id,key' })
     }
     return tasks.map((t) => (map![t.id] ? { ...t, fixedPerson: map![t.id] } : { ...t, fixedPerson: undefined }))
   }
   async saveTasks(tasks: TaskDef[]) {
-    const { error } = await supabase.from('tasks').upsert(tasks.map(toDbTask))
+    const { error } = await supabase.from('tasks').upsert(tasks.map((t) => ({ ...toDbTask(t), household_id: hid() })), { onConflict: 'household_id,id' })
     if (error) throw error
     const map: Record<string, PersonId> = {}
     for (const t of tasks) if (t.fixedPerson) map[t.id] = t.fixedPerson
-    const res = await supabase.from('app_config').upsert({ key: 'task_fixed_people', value: map })
+    const res = await supabase.from('app_config').upsert({ household_id: hid(), key: 'task_fixed_people', value: map }, { onConflict: 'household_id,key' })
     if (res.error) throw res.error
   }
   async deleteTask(id: string) {
     // occurrences se borran en cascada por la FK definida en supabase/schema.sql
-    const { error } = await supabase.from('tasks').delete().eq('id', id)
+    const { error } = await supabase.from('tasks').delete().eq('household_id', hid()).eq('id', id)
     if (error) throw error
   }
   async getOccurrences() {
@@ -222,6 +222,7 @@ class SupabaseStore implements Store {
       const { data, error } = await supabase
         .from('occurrences')
         .select('*')
+        .eq('household_id', hid())
         .order('date', { ascending: true })
         .order('id', { ascending: true })
         .range(from, from + PAGE_SIZE - 1)
@@ -234,7 +235,7 @@ class SupabaseStore implements Store {
   }
   async insertOccurrences(occs: Occurrence[]) {
     if (occs.length === 0) return
-    const { error } = await supabase.from('occurrences').upsert(occs.map(toDbOcc), { onConflict: 'id', ignoreDuplicates: true })
+    const { error } = await supabase.from('occurrences').upsert(occs.map((o) => ({ ...toDbOcc(o), household_id: hid() })), { onConflict: 'household_id,id', ignoreDuplicates: true })
     if (error) throw error
   }
   async updateOccurrence(id: string, patch: Partial<Occurrence>) {
@@ -245,38 +246,38 @@ class SupabaseStore implements Store {
     if (patch.completedAt !== undefined) dbPatch.completed_at = patch.completedAt
     if (patch.points !== undefined) dbPatch.points = patch.points
     if (patch.date !== undefined) dbPatch.date = patch.date
-    const { error } = await supabase.from('occurrences').update(dbPatch).eq('id', id)
+    const { error } = await supabase.from('occurrences').update(dbPatch).eq('household_id', hid()).eq('id', id)
     if (error) throw error
   }
   async deleteOccurrences(ids: string[]) {
     // En tandas: con cientos de ids la URL del borrado se hace demasiado
     // larga y el servidor la rechaza (pasaba al «Forzar regeneración»).
     for (let i = 0; i < ids.length; i += 100) {
-      const { error } = await supabase.from('occurrences').delete().in('id', ids.slice(i, i + 100))
+      const { error } = await supabase.from('occurrences').delete().eq('household_id', hid()).in('id', ids.slice(i, i + 100))
       if (error) throw error
     }
   }
   async getVacations(): Promise<VacationRange[]> {
-    const { data, error } = await supabase.from('app_config').select('value').eq('key', 'vacations').maybeSingle()
+    const { data, error } = await supabase.from('app_config').select('value').eq('household_id', hid()).eq('key', 'vacations').maybeSingle()
     if (error) throw error
     return (data?.value as VacationRange[] | undefined) ?? []
   }
   async saveVacations(vacations: VacationRange[]) {
-    const { error } = await supabase.from('app_config').upsert({ key: 'vacations', value: vacations })
+    const { error } = await supabase.from('app_config').upsert({ household_id: hid(), key: 'vacations', value: vacations }, { onConflict: 'household_id,key' })
     if (error) throw error
   }
   async getStatsStartDate(): Promise<string | null> {
-    const { data, error } = await supabase.from('app_config').select('value').eq('key', 'stats_start_date').maybeSingle()
+    const { data, error } = await supabase.from('app_config').select('value').eq('household_id', hid()).eq('key', 'stats_start_date').maybeSingle()
     if (error) throw error
     return (data?.value as string | undefined) ?? null
   }
   async saveStatsStartDate(date: string | null) {
     if (date === null) {
-      const { error } = await supabase.from('app_config').delete().eq('key', 'stats_start_date')
+      const { error } = await supabase.from('app_config').delete().eq('household_id', hid()).eq('key', 'stats_start_date')
       if (error) throw error
       return
     }
-    const { error } = await supabase.from('app_config').upsert({ key: 'stats_start_date', value: date })
+    const { error } = await supabase.from('app_config').upsert({ household_id: hid(), key: 'stats_start_date', value: date }, { onConflict: 'household_id,key' })
     if (error) throw error
   }
 }
