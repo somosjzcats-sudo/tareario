@@ -1,4 +1,4 @@
-import { PAGE_SIZE, supabase, supabaseConfigured } from './supabase'
+import { PAGE_SIZE, hid, supabase, supabaseConfigured } from './supabase'
 
 /**
  * Almacén genérico para las secciones nuevas (puntuales, hábitos, recetas…).
@@ -59,6 +59,7 @@ function supabaseCollection<T extends { id: string }>(kind: string): Collection<
         const { data, error } = await supabase
           .from('app_config')
           .select('key, value')
+          .eq('household_id', hid())
           .like('key', `${prefix}%`)
           .order('key', { ascending: true })
           .range(from, from + PAGE_SIZE - 1)
@@ -70,11 +71,11 @@ function supabaseCollection<T extends { id: string }>(kind: string): Collection<
       return items
     },
     async put(item) {
-      const { error } = await supabase.from('app_config').upsert({ key: prefix + item.id, value: item })
+      const { error } = await supabase.from('app_config').upsert({ household_id: hid(), key: prefix + item.id, value: item }, { onConflict: 'household_id,key' })
       if (error) throw error
     },
     async remove(id) {
-      const { error } = await supabase.from('app_config').delete().eq('key', prefix + id)
+      const { error } = await supabase.from('app_config').delete().eq('household_id', hid()).eq('key', prefix + id)
       if (error) throw error
     },
   }

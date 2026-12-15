@@ -35,7 +35,7 @@ function Spinner() {
 export default function App() {
   const { me } = useProfile()
   const { error } = useData()
-  const { requiresLogin, loading: authLoading, session, authPerson, signOut } = useAuth()
+  const { requiresLogin, loading: authLoading, session, authPerson, signOut, household, householdError } = useAuth()
   const [tab, setTab] = useState<Tab>('hoy')
   const [cocinaSub, setCocinaSub] = useState<CocinaSub>('menu')
 
@@ -46,15 +46,16 @@ export default function App() {
       return (
         <div className="min-h-screen flex flex-col items-center justify-center gap-3 px-6 text-center safe-top safe-bottom">
           <div className="text-4xl">⚠️</div>
-          <h1 className="text-lg font-semibold">Cuenta sin configurar</h1>
+          <h1 className="text-lg font-semibold">{householdError ? 'Falta un paso en Supabase' : !household ? 'Tu cuenta aún no tiene hogar' : 'Cuenta sin configurar'}</h1>
           <p className="text-sm text-[color:var(--color-text-dim)] max-w-sm">
-            Tu cuenta ha iniciado sesión pero no tiene asignado a quién pertenece (Zaira o Jef). Pide a quien
-            configuró Supabase que añada <code>person: "zaira"</code> o <code>person: "jef"</code> en los metadatos
-            del usuario.
+            {householdError
+              ? householdError
+              : !household
+                ? 'Has iniciado sesión, pero tu cuenta no es miembro de ningún hogar. Pide a quien administra tu hogar que te añada.'
+                : 'Tu cuenta ha iniciado sesión pero no tiene asignado a quién pertenece (Zaira o Jef). Pide a quien configuró Supabase que lo revise.'}
           </p>
           <p className="text-xs text-[color:var(--color-text-dim)] max-w-sm">
-            Si ya lo has arreglado en Supabase, cierra sesión y vuelve a entrar — los metadatos solo se leen de
-            nuevo al iniciar sesión, no se actualizan solos mientras estás dentro.
+            Si ya lo has arreglado en Supabase, cierra sesión y vuelve a entrar.
           </p>
           <button
             onClick={() => void signOut()}

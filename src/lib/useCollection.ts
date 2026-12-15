@@ -10,7 +10,7 @@ import { useAuth } from '../context/AuthContext'
  * falla.
  */
 export function useCollection<T extends { id: string }>(kind: string) {
-  const { requiresLogin, session, loading: authLoading } = useAuth()
+  const { requiresLogin, session, loading: authLoading, household } = useAuth()
   const col = useMemo(() => collection<T>(kind), [kind])
   const [items, setItems] = useState<T[]>([])
   const [loading, setLoading] = useState(true)
@@ -28,14 +28,14 @@ export function useCollection<T extends { id: string }>(kind: string) {
   }, [col])
 
   useEffect(() => {
-    if (requiresLogin && (authLoading || !session)) return
+    if (requiresLogin && (authLoading || !session || !household)) return
     void reload()
     const onVisible = () => {
       if (document.visibilityState === 'visible') void reload()
     }
     document.addEventListener('visibilitychange', onVisible)
     return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [requiresLogin, authLoading, session, reload])
+  }, [requiresLogin, authLoading, session, household?.id, reload])
 
   const put = useCallback(
     async (item: T) => {

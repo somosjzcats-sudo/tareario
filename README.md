@@ -61,6 +61,13 @@ y llenar juntos un tarro común, y ver estadísticas de cómo va cada uno.
     (en `app_config`, como el resto de secciones nuevas: no hace falta SQL).
   - El reparto se queda siempre en 50/50 por minutos a la semana: ya no hay
     ajuste por «semana floja».
+- **Hogares** (`supabase/migration_multihogar.sql`): la base de datos ya
+  está preparada para varios hogares. Cada fila de `tasks`, `occurrences` y
+  `app_config` lleva su `household_id`, y las reglas de Supabase (RLS)
+  hacen que cada cuenta solo vea y cambie su hogar. Los miembros de un
+  hogar están en `members` (los ids `zaira` y `jef` se conservan) y los
+  superadmins en `platform_admins`, que pueden leer todos los hogares. La
+  app filtra siempre por el hogar de quien entra.
 - **Vacaciones** (Ajustes): esos días no hay tareas de casa para nadie. Las
   semanales se mueven a otro día libre de la semana y las mensuales al
   primer día libre después; nada de esos días cuenta como perdido.
@@ -108,7 +115,12 @@ Abre la URL que te indique (normalmente http://localhost:5173).
    o `{ "person": "jef" }` según corresponda — esto es lo que le dice a la
    app "quién ha iniciado sesión". También hay plantillas SQL comentadas
    para hacer esto mismo dentro de `supabase/migration_auth.sql`.
-6. Reinicia `npm run dev`. La primera vez que abras la app, el catálogo de
+6. Con las cuentas ya creadas, pega y ejecuta también
+   [`supabase/migration_multihogar.sql`](supabase/migration_multihogar.sql)
+   en el SQL Editor. Crea vuestro hogar, os añade como miembros (y como
+   superadmins de la app) y hace que cada cuenta solo vea los datos de su
+   hogar.
+7. Reinicia `npm run dev`. La primera vez que abras la app, el catálogo de
    tareas se sube automáticamente a Supabase, y verás la pantalla de login.
 
 > Con Supabase configurado, la app **exige iniciar sesión** — nadie puede
@@ -176,5 +188,6 @@ src/
   components/             pantallas y piezas de UI
 supabase/schema.sql        esquema SQL para Supabase (proyecto nuevo)
 supabase/migration_auth.sql  migración para proyectos ya existentes (añade login)
+supabase/migration_multihogar.sql  hogares, miembros, superadmins y reglas por hogar
 .github/workflows/deploy.yml  despliegue automático a GitHub Pages
 ```

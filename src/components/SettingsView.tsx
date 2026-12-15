@@ -44,7 +44,7 @@ function newVacationId(): string {
 export default function SettingsView() {
   const { tasks, upsertTask, deleteTask, regenerateFuture, demoMode, vacations, addVacation, removeVacation } = useData()
   const { me, setMe, canSwitch } = useProfile()
-  const { requiresLogin, session, signOut } = useAuth()
+  const { requiresLogin, session, signOut, household, member, isPlatformAdmin } = useAuth()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -237,6 +237,13 @@ export default function SettingsView() {
             <div className="min-w-0">
               <p className="text-sm font-medium truncate">{me ? PEOPLE_INFO[me].name : '—'}</p>
               <p className="text-[11px] text-[color:var(--color-text-dim)] truncate">{session?.user?.email}</p>
+              {household && (
+                <p className="text-[11px] text-[color:var(--color-text-dim)] truncate">
+                  {household.emoji} {household.name}
+                  {member?.role === 'admin' ? ' · admin del hogar' : ''}
+                  {isPlatformAdmin ? ' · superadmin' : ''}
+                </p>
+              )}
             </div>
             {requiresLogin && (
               <button
