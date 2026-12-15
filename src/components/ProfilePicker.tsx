@@ -1,5 +1,6 @@
 import { useProfile } from '../context/ProfileContext'
 import { personInfo } from '../lib/members'
+import { APP_NAME } from '../lib/brand'
 
 export default function ProfilePicker() {
   const { setMe, switchable: ids } = useProfile()
@@ -8,7 +9,7 @@ export default function ProfilePicker() {
     <div className="min-h-screen flex flex-col items-center justify-center gap-8 px-6 safe-top safe-bottom">
       <div className="text-center space-y-2">
         <div className="text-4xl">🏠✨</div>
-        <h1 className="text-2xl font-semibold">Tareario</h1>
+        <h1 className="text-2xl font-semibold">{APP_NAME}</h1>
         <p className="text-[color:var(--color-text-dim)] text-sm">¿Quién eres tú en este dispositivo?</p>
       </div>
       <div className="grid grid-cols-2 gap-4 w-full max-w-sm">

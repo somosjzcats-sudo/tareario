@@ -3,6 +3,7 @@ import { COCINA_SUBS, type CocinaSub } from './CompraView'
 import { useProfile } from '../context/ProfileContext'
 import { personInfo } from '../lib/members'
 import { useAuth } from '../context/AuthContext'
+import { APP_NAME } from '../lib/brand'
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'hoy', label: 'Hoy', emoji: '☀️' },
@@ -27,7 +28,7 @@ export default function Sidebar({ active, onChange, cocinaSub, onCocinaSub }: { 
     >
       <div className="flex items-center gap-2 mb-8 px-1">
         <span className="text-2xl">🏠</span>
-        <span className="font-semibold">Tareario</span>
+        <span className="font-semibold">{APP_NAME}</span>
       </div>
 
       <nav className="flex flex-col gap-1">

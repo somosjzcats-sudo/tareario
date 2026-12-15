@@ -165,7 +165,7 @@ export function ActivityForm({ activity, defaultDate, minDate, maxDate, onDone }
     >
       <label className="col-span-2 md:col-span-1 text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
         Actividad
-        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="p.ej. 🦷 Dentista de Jef" className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
+        <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="p.ej. 🦷 Dentista de Leo" className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
       </label>
       <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
         Día

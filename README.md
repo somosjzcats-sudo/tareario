@@ -1,9 +1,12 @@
 # Tareario 🏠✨
 
 App web adaptable (funciona bien en móvil y en PC) para repartir las tareas
-del hogar entre dos personas (Zaira y Jef), marcarlas como hechas, cambiar de
+del hogar entre los miembros de cada familia, marcarlas como hechas, cambiar de
 responsable cuando haga falta, ganar estrellas ⭐ que se canjean por premios
 y llenar juntos un tarro común, y ver estadísticas de cómo va cada uno.
+Cualquiera puede crear su hogar desde la portada e invitar a los suyos.
+
+> **Código privado.** Todos los derechos reservados (ver `LICENSE`).
 
 - En **móvil**: navegación por pestañas abajo, pensada para marcar tareas
   como hechas rápido durante el día.
@@ -124,40 +127,35 @@ Abre la URL que te indique (normalmente http://localhost:5173).
    (invitaciones y hogares piloto). En Authentication › URL Configuration,
    pon la dirección de la app publicada como Site URL, para que los enlaces
    de confirmación de cuenta lleven a la app.
-8. Reinicia `npm run dev`. La primera vez que el admin de un hogar entra,
+8. Ejecuta también [`supabase/migration_fase5a.sql`](supabase/migration_fase5a.sql)
+   (crear tu propio hogar sin código, borrar la cuenta o el hogar). Para que
+   lleguen los emails de confirmar la cuenta y de recuperar la contraseña a
+   cualquiera, configura un SMTP propio en Authentication › Emails › SMTP
+   Settings (el de Supabase solo manda a los miembros del equipo del
+   proyecto, y pocos por hora).
+9. Reinicia `npm run dev`. La primera vez que el admin de un hogar entra,
    elige sus tareas del catálogo.
 
 > Con Supabase configurado, la app **exige iniciar sesión** — nadie puede
-> ver ni tocar el calendario sin una de las dos cuentas.
+> ver ni tocar el calendario sin una cuenta de ese hogar.
 
-## 2. Publicar en GitHub Pages
+## 2. Publicar en Cloudflare Pages
 
-1. Crea un repositorio nuevo en GitHub y sube este proyecto:
-   ```bash
-   git init
-   git add .
-   git commit -m "Primera versión de Tareario"
-   git branch -M main
-   git remote add origin https://github.com/<tu-usuario>/<tu-repo>.git
-   git push -u origin main
-   ```
-2. En el repositorio de GitHub, ve a **Settings > Pages** y en "Build and
-   deployment" elige **Source: GitHub Actions**.
-3. Ve a **Settings > Secrets and variables > Actions > New repository
-   secret** y añade:
-   - `VITE_SUPABASE_URL`
-   - `VITE_SUPABASE_ANON_KEY`
-   (los mismos valores de tu `.env.local`).
-4. Cada `push` a `main` ejecuta [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml),
-   que compila la app y la publica. La URL final aparece en **Settings >
-   Pages** (algo como `https://<tu-usuario>.github.io/<tu-repo>/`).
-5. Desde el móvil, abre esa URL en Chrome/Safari y usa "Añadir a pantalla de
-   inicio" — la app tiene manifest PWA, así que se comporta como una app
-   normal (icono propio, pantalla completa).
+1. En Cloudflare: **Workers & Pages › Create application ›** (enlace a
+   **Pages**) **› Import an existing Git repository › GitHub**, y elige este
+   repositorio (puede ser privado).
+2. Production branch `main`, preset **Vite**, build `npm run build`, salida
+   `dist`.
+3. Variables de entorno: `VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`.
+4. Cada `push` a `main` publica la web; cada PR tiene su propia web de
+   prueba. `public/_headers` añade cabeceras de seguridad.
+5. En Supabase › Authentication › URL Configuration, pon la dirección de la
+   web en **Site URL** y añádela a **Redirect URLs** con `/**` al final.
+6. Desde el móvil, abre la web y usa "Añadir a pantalla de inicio" (PWA).
 
-Si prefieres Netlify o Vercel en vez de GitHub Pages, también funciona:
-conecta el repo, comando de build `npm run build`, carpeta `dist`, y añade
-las mismas dos variables de entorno en su panel.
+El nombre que ve la gente está en `src/lib/brand.ts` (y en `index.html` y
+`public/manifest.webmanifest`). Los datos del titular y el email de contacto
+de la privacidad y las condiciones están en `src/lib/legal.ts`.
 
 ## Uso del día a día
 
@@ -190,6 +188,10 @@ las mismas dos variables de entorno en su panel.
   hogar para amigos y ver cómo va cada uno. Su admin entra con el código y
   elige sus tareas del catálogo; luego puede añadir más con «📚 Añadir tareas
   del catálogo».
+- **Tus datos** (Ajustes): descargar todos los datos del hogar en un
+  archivo, borrar tu cuenta o (admins) el hogar entero.
+- **Portada, privacidad, condiciones y ayuda**: `?pagina=privacidad`,
+  `?pagina=condiciones` y `?pagina=ayuda`.
 - **Ausencias** (Ajustes): cuando alguien no está unos días, sus tareas
   pasan a los demás y no le cuenta nada como perdido.
 
@@ -209,5 +211,6 @@ supabase/schema.sql        esquema SQL para Supabase (proyecto nuevo)
 supabase/migration_auth.sql  migración para proyectos ya existentes (añade login)
 supabase/migration_multihogar.sql  hogares, miembros, superadmins y reglas por hogar
 supabase/migration_fase4.sql       invitaciones, crear hogares piloto y resumen de hogares
-.github/workflows/deploy.yml  despliegue automático a GitHub Pages
+supabase/migration_fase5a.sql      crear tu hogar, borrar cuenta u hogar, límite contra abusos
+public/_headers               cabeceras de seguridad (Cloudflare Pages)
 ```

@@ -1,7 +1,7 @@
 {
   "name": "Tareario",
   "short_name": "Tareario",
-  "description": "Reparto y seguimiento de tareas del hogar entre dos personas",
+  "description": "Las tareas de casa repartidas solas entre toda la familia",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
