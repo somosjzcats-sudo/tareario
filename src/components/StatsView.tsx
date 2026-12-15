@@ -4,18 +4,19 @@ import { useMemo } from 'react'
 import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { useData, todayStr } from '../context/DataContext'
 import { badgesFor, computeMissedBreakdown, computeStats, currentWeekMinutes, recentMissed } from '../lib/gamification'
-import { PEOPLE_INFO } from '../context/ProfileContext'
+import { personInfo } from '../lib/members'
+import { useMembers } from '../context/MembersContext'
 import { useStars } from '../context/StarsContext'
 import type { PersonId } from '../lib/types'
-
-const PEOPLE: PersonId[] = ['zaira', 'jef']
 
 export default function StatsView() {
   const { statsOccurrences, statsStartDate, tasksById, resetStatsFrom, clearStatsReset } = useData()
   const { summaries } = useStars()
+  const { members } = useMembers()
+  const PEOPLE: PersonId[] = useMemo(() => members.map((m) => m.id), [members])
   const today = todayStr()
 
-  const stats = useMemo(() => PEOPLE.map((p) => computeStats(statsOccurrences, tasksById, p, today)), [statsOccurrences, tasksById, today])
+  const stats = useMemo(() => PEOPLE.map((p) => computeStats(statsOccurrences, tasksById, p, today)), [statsOccurrences, tasksById, today, PEOPLE])
 
   // "Hoy" es aparte del % de completadas a tiempo: ese % solo cuenta lo que
   // ya venció (hecho o perdido), así que una tarea de hoy que todavía tiene
@@ -23,34 +24,31 @@ export default function StatsView() {
   // cosas por separado para que no parezca contradictorio (100% completadas
   // pero con tareas de hoy aún sin marcar).
   const todayCounts = useMemo(() => {
-    const result: Record<PersonId, { done: number; total: number }> = {
-      zaira: { done: 0, total: 0 },
-      jef: { done: 0, total: 0 },
-    }
+    const result: Record<PersonId, { done: number; total: number }> = Object.fromEntries(PEOPLE.map((p) => [p, { done: 0, total: 0 }]))
     for (const o of statsOccurrences) {
-      if (o.date !== today) continue
+      if (o.date !== today || !result[o.assignedTo]) continue
       result[o.assignedTo].total += 1
       if (o.status === 'done') result[o.assignedTo].done += 1
     }
     return result
-  }, [statsOccurrences, today])
+  }, [statsOccurrences, today, PEOPLE])
 
   const missedBreakdown = useMemo(
     () => Object.fromEntries(PEOPLE.map((p) => [p, computeMissedBreakdown(statsOccurrences, tasksById, p)])) as Record<PersonId, ReturnType<typeof computeMissedBreakdown>>,
-    [statsOccurrences, tasksById],
+    [statsOccurrences, tasksById, PEOPLE],
   )
   const recentMissedByPerson = useMemo(
     () => Object.fromEntries(PEOPLE.map((p) => [p, recentMissed(statsOccurrences, tasksById, p, 6)])) as Record<PersonId, ReturnType<typeof recentMissed>>,
-    [statsOccurrences, tasksById],
+    [statsOccurrences, tasksById, PEOPLE],
   )
 
-  const weekMinutes = useMemo(() => currentWeekMinutes(statsOccurrences, tasksById, today), [statsOccurrences, tasksById, today])
-  const weekTotal = weekMinutes.zaira + weekMinutes.jef
-  const weekDiff = Math.abs(weekMinutes.zaira - weekMinutes.jef)
+  const weekMinutes = useMemo(() => currentWeekMinutes(statsOccurrences, tasksById, today, PEOPLE), [statsOccurrences, tasksById, today, PEOPLE])
+  const weekTotal = Object.values(weekMinutes).reduce((s, m) => s + m, 0)
+  const weekDiff = PEOPLE.length === 2 ? Math.abs(weekMinutes[PEOPLE[0]] - weekMinutes[PEOPLE[1]]) : 0
 
-  const pointsData = PEOPLE.map((p) => ({ name: PEOPLE_INFO[p].name, estrellas: summaries[p].earned, color: PEOPLE_INFO[p].color }))
+  const pointsData = PEOPLE.map((p) => ({ name: personInfo(p).name, estrellas: summaries[p].earned, color: personInfo(p).color }))
 
-  const weekMinutesData = PEOPLE.map((p) => ({ name: PEOPLE_INFO[p].name, minutos: weekMinutes[p], color: PEOPLE_INFO[p].color }))
+  const weekMinutesData = PEOPLE.map((p) => ({ name: personInfo(p).name, minutos: weekMinutes[p], color: personInfo(p).color }))
 
   const last14 = useMemo(() => {
     const days = Array.from({ length: 14 }, (_, i) => subDays(new Date(), 13 - i))
@@ -64,7 +62,7 @@ export default function StatsView() {
       }
       return row
     })
-  }, [statsOccurrences, tasksById])
+  }, [statsOccurrences, tasksById, PEOPLE])
 
   async function handleResetToday() {
     if (!confirm('¿Reiniciar contadores y estadísticas para que cuenten solo desde hoy? El historial de antes se sigue viendo día a día en Semana, pero deja de contar en rachas y perdidas. Las estrellas no se tocan.')) return
@@ -76,7 +74,7 @@ export default function StatsView() {
       <header className="mb-4 flex items-start justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-xl font-semibold">Estadísticas 📊</h1>
-          <p className="text-xs text-[color:var(--color-text-dim)]">Constancia y reparto entre los dos</p>
+          <p className="text-xs text-[color:var(--color-text-dim)]">Constancia y reparto en casa</p>
         </div>
         <button
           onClick={handleResetToday}
@@ -100,10 +98,10 @@ export default function StatsView() {
       <div className="grid grid-cols-2 gap-3 mb-5">
         {stats.map((s) => {
           const badges = badgesFor(s)
-          const p = PEOPLE_INFO[s.person]
+          const p = personInfo(s.person)
           return (
             <div key={s.person} className="rounded-xl border p-3" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
-              <p className="text-xs font-semibold mb-1" style={{ color: p.color }}>{p.name}</p>
+              <p className="text-xs font-semibold mb-1" style={{ color: p.color }}>{p.emoji} {p.name}</p>
               <p className="text-2xl font-bold leading-none">{summaries[s.person].balance}<span className="text-xs font-normal text-[color:var(--color-text-dim)]"> ⭐ en el monedero</span></p>
 
               <div className="mt-2 mb-1">
@@ -149,10 +147,12 @@ export default function StatsView() {
         <div className="rounded-xl border p-3" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
           <p className="text-[11px] text-[color:var(--color-text-dim)] mb-2">
             {weekTotal > 0
-              ? `Diferencia de ${weekDiff} min entre los dos esta semana (objetivo: lo más parecido posible).`
+              ? PEOPLE.length === 2
+                ? `Diferencia de ${weekDiff} min entre los dos esta semana (objetivo: según el peso de cada uno en el reparto).`
+                : 'Cada uno según su peso en el reparto (Ajustes › Miembros).'
               : 'Todavía no hay tareas asignadas esta semana.'}
           </p>
-          <ResponsiveContainer width="100%" height={110}>
+          <ResponsiveContainer width="100%" height={Math.max(110, PEOPLE.length * 40)}>
             <BarChart data={weekMinutesData} layout="vertical" margin={{ top: 4, right: 24, left: 8, bottom: 0 }}>
               <CartesianGrid horizontal={false} stroke="var(--color-border)" />
               <XAxis type="number" hide />
@@ -175,7 +175,7 @@ export default function StatsView() {
           {PEOPLE.map((p) => {
             const b = missedBreakdown[p]
             const recent = recentMissedByPerson[p]
-            const p_ = PEOPLE_INFO[p]
+            const p_ = personInfo(p)
             return (
               <div key={p} className="rounded-xl border p-3" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
                 <p className="text-xs font-semibold mb-2" style={{ color: p_.color }}>{p_.name} · {b.total} perdida{b.total === 1 ? '' : 's'} en total</p>
@@ -232,14 +232,15 @@ export default function StatsView() {
               <XAxis dataKey="date" tick={{ fill: 'var(--color-text-dim)', fontSize: 10 }} axisLine={{ stroke: 'var(--color-border)' }} tickLine={false} interval={2} />
               <YAxis hide />
               <Tooltip contentStyle={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: 12 }} />
-              <Line type="monotone" dataKey="zaira" name={PEOPLE_INFO.zaira.name} stroke={PEOPLE_INFO.zaira.color} strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="jef" name={PEOPLE_INFO.jef.name} stroke={PEOPLE_INFO.jef.color} strokeWidth={2} dot={false} />
+              {PEOPLE.map((p) => (
+                <Line key={p} type="monotone" dataKey={p} name={personInfo(p).name} stroke={personInfo(p).color} strokeWidth={2} dot={false} />
+              ))}
             </LineChart>
           </ResponsiveContainer>
           <div className="flex gap-4 justify-center pb-1">
             {PEOPLE.map((p) => (
-              <span key={p} className="text-[11px] flex items-center gap-1" style={{ color: PEOPLE_INFO[p].color }}>
-                <span className="w-2 h-2 rounded-full inline-block" style={{ background: PEOPLE_INFO[p].color }} /> {PEOPLE_INFO[p].name}
+              <span key={p} className="text-[11px] flex items-center gap-1" style={{ color: personInfo(p).color }}>
+                <span className="w-2 h-2 rounded-full inline-block" style={{ background: personInfo(p).color }} /> {personInfo(p).name}
               </span>
             ))}
           </div>

@@ -1,5 +1,5 @@
 import { addDays, format, startOfDay } from 'date-fns'
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   buildDateIndex,
   canCompleteNow,
@@ -14,13 +14,18 @@ import {
 } from '../lib/availability'
 import { computeWeeklyTargetShare, type WeeklyTargetInfo } from '../lib/gamification'
 import { starsForOccurrence } from '../lib/stars'
-import { generateOccurrences } from '../lib/schedule'
+import { generateOccurrences, type ChorePerson } from '../lib/schedule'
+import { collection } from '../lib/collections'
+import { isAbsent, type Absence } from '../lib/members'
+import { useMembers } from './MembersContext'
 import { store } from '../lib/store'
 import { supabaseConfigured } from '../lib/supabase'
 import { useAuth } from './AuthContext'
 import type { Occurrence, PersonId, TaskDef } from '../lib/types'
 
 const WINDOW_FWD_DAYS = 42
+
+const absenceCol = collection<Absence>('absence')
 
 /** Primer día real de uso de la app: el origen. Nunca debe existir (ni
  * generarse) ninguna ocurrencia con fecha anterior a esta — de antes no hay
@@ -68,6 +73,8 @@ interface DataCtx {
   tasksById: Map<string, TaskDef>
   occurrences: Occurrence[]
   vacations: VacationRange[]
+  /** Ausencias de cada persona (viajes, días fuera…). */
+  absences: Absence[]
   availabilityById: Map<string, OccurrenceAvailability>
   weeklyTarget: WeeklyTargetInfo
   /** Fecha (yyyy-MM-dd) desde la que cuentan las estadísticas/puntos, o null
@@ -87,6 +94,8 @@ interface DataCtx {
   regenerateFuture: (nextTasks?: TaskDef[]) => Promise<void>
   addVacation: (v: VacationRange) => Promise<void>
   removeVacation: (id: string) => Promise<void>
+  saveAbsence: (a: Absence) => Promise<void>
+  removeAbsence: (id: string) => Promise<void>
   /** Reinicia los contadores/estadísticas para que solo cuenten desde esta
    * fecha en adelante (por defecto, hoy). No borra ni toca las ocurrencias. */
   resetStatsFrom: (date?: string) => Promise<void>
@@ -98,6 +107,11 @@ const Ctx = createContext<DataCtx | null>(null)
 
 export function DataProvider({ children }: { children: ReactNode }) {
   const { requiresLogin, session, loading: authLoading, household } = useAuth()
+  const { members, ready: membersReady } = useMembers()
+  // El reparto usa siempre la lista de miembros más reciente.
+  const peopleRef = useRef<ChorePerson[]>([])
+  peopleRef.current = members.map((m) => ({ id: m.id, weight: m.chores }))
+  const [absences, setAbsences] = useState<Absence[]>([])
   const [tasks, setTasks] = useState<TaskDef[]>([])
   const [occurrences, setOccurrences] = useState<Occurrence[]>([])
   const [vacations, setVacations] = useState<VacationRange[]>([])
@@ -137,8 +151,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       currentTasks: TaskDef[],
       currentOccs: Occurrence[],
       currentVacations: VacationRange[],
-      _currentStatsStartDate: string | null,
+      currentAbsences: Absence[],
     ) => {
+      const people = peopleRef.current
       const now = new Date()
       const tasksByIdLocal = new Map(currentTasks.map((t) => [t.id, t]))
 
@@ -199,6 +214,32 @@ export function DataProvider({ children }: { children: ReactNode }) {
         }
       }
 
+      // 1b. Ausencias: a quien no está no se le deja nada ese día. Lo de
+      //     días pasados que no hizo deja de contar; lo de hoy pasa a otra
+      //     persona que esté; lo de mañana en adelante se quita y el
+      //     generador lo reparte de nuevo entre los que estén.
+      if (currentAbsences.length > 0) {
+        const today = todayStr()
+        const dropIds: string[] = []
+        for (const o of currentOccs) {
+          if (o.status === 'done' || !isAbsent(o.assignedTo, o.date, currentAbsences)) continue
+          if (o.date === today && o.status === 'pending') {
+            const other = people.find((p) => p.weight > 0 && p.id !== o.assignedTo && !isAbsent(p.id, today, currentAbsences))
+            if (other) {
+              await store.updateOccurrence(o.id, { assignedTo: other.id })
+              o.assignedTo = other.id
+              continue
+            }
+          }
+          dropIds.push(o.id)
+        }
+        if (dropIds.length > 0) {
+          await store.deleteOccurrences(dropIds)
+          const dropSet = new Set(dropIds)
+          currentOccs = currentOccs.filter((o) => !dropSet.has(o.id))
+        }
+      }
+
       // 2. Marcar como perdidas las pendientes cuya ventana de disponibilidad
       //    ya ha caducado (diarias: a las 10:00 del día siguiente; semanales/
       //    mensuales: según su holgura respecto a la ocurrencia vecina).
@@ -209,7 +250,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         if (o.status !== 'pending') continue
         const task = tasksByIdLocal.get(o.taskId)
         if (!task) continue
-        if (isDateInVacation(o.date, currentVacations)) continue
+        if (isDateInVacation(o.date, currentVacations) || isAbsent(o.assignedTo, o.date, currentAbsences)) continue
         const neighbors = neighborDatesFromIndex(dateIndex, o.taskId, o.date)
         const window = computeOccurrenceWindow(task, o.date, neighbors)
         if (now >= window.expiresAt) toMiss.push(o)
@@ -246,15 +287,14 @@ export function DataProvider({ children }: { children: ReactNode }) {
         minutes: tasksByIdLocal.get(o.taskId)?.minutes ?? 0,
       }))
 
-      // Objetivo de reparto semanal: 50/50 por minutos/semana (ya no se
-      // castiga a nadie con más carga por una semana floja).
-      const { share: targetShare } = computeWeeklyTargetShare()
-
+      // Reparto semanal por minutos, según el peso de cada miembro (ya no
+      // se castiga a nadie con más carga por una semana floja).
       const draft = generateOccurrences(currentTasks, {
         start,
         end,
         existingKeys,
-        targetShare,
+        people: people.length > 0 ? people : undefined,
+        absences: currentAbsences,
         vacations: currentVacations,
         existingOccurrences,
       })
@@ -282,15 +322,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
     setLoading(true)
     setError(null)
     try {
-      const [t, o, v, statsStart] = await Promise.all([
+      const [t, o, v, statsStart, ab] = await Promise.all([
         store.getTasks(),
         store.getOccurrences(),
         store.getVacations(),
         store.getStatsStartDate(),
+        absenceCol.list(),
       ])
-      const finalOccs = await runMaintenance(t, o, v, statsStart)
+      const finalOccs = await runMaintenance(t, o, v, ab)
       setTasks(t)
       setVacations(v)
+      setAbsences(ab)
       setStatsStartDate(statsStart)
       setOccurrences([...finalOccs].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0)))
     } catch (e) {
@@ -303,6 +345,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Con login real, esperamos a saber si hay sesión antes de tocar datos.
     if (requiresLogin && authLoading) return
+    if (!membersReady) return
     if (requiresLogin && (!session || !household)) {
       setTasks([])
       setOccurrences([])
@@ -311,7 +354,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
     refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requiresLogin, authLoading, session, household?.id])
+  }, [requiresLogin, authLoading, session, household?.id, membersReady])
 
   // Si la pestaña se queda abierta y cruza la medianoche sin que nada más
   // dispare un refresco, "hoy" cambia pero `occurrences`/`availabilityById`
@@ -422,10 +465,10 @@ export function DataProvider({ children }: { children: ReactNode }) {
     for (const o of occurrences) {
       if (o.status !== 'pending' || o.date !== today) continue
       const fixed = (nextTasks ?? tasks).find((t) => t.id === o.taskId)?.fixedPerson
-      if (fixed && o.assignedTo !== fixed) await store.updateOccurrence(o.id, { assignedTo: fixed })
+      if (fixed && o.assignedTo !== fixed && peopleRef.current.some((p) => p.id === fixed) && !isAbsent(fixed, today, absences)) await store.updateOccurrence(o.id, { assignedTo: fixed })
     }
     await refresh()
-  }, [occurrences, tasks, refresh])
+  }, [occurrences, tasks, absences, refresh])
 
   const upsertTask = useCallback(
     async (task: TaskDef) => {
@@ -473,6 +516,31 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [vacations, refresh],
   )
 
+  // Igual con las ausencias: al guardarlas se reparte de nuevo lo que tenía
+  // esa persona esos días.
+  const saveAbsence = useCallback(
+    async (a: Absence) => {
+      await absenceCol.put(a)
+      await refresh()
+    },
+    [refresh],
+  )
+  const removeAbsence = useCallback(
+    async (id: string) => {
+      const a = absences.find((x) => x.id === id)
+      await absenceCol.remove(id)
+      // Al quitarla, lo que quedó repartido entre los demás desde mañana se
+      // vuelve a repartir contando con esa persona.
+      if (a) {
+        const today = todayStr()
+        const toDelete = occurrences.filter((o) => o.status === 'pending' && o.date > today && o.date >= a.start && o.date <= a.end).map((o) => o.id)
+        if (toDelete.length > 0) await store.deleteOccurrences(toDelete)
+      }
+      await refresh()
+    },
+    [absences, occurrences, refresh],
+  )
+
   const resetStatsFrom = useCallback(async (date?: string) => {
     const from = date ?? todayStr()
     await store.saveStatsStartDate(from)
@@ -492,6 +560,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     tasksById,
     occurrences,
     vacations,
+    absences,
     availabilityById,
     weeklyTarget,
     statsStartDate,
@@ -506,6 +575,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
     regenerateFuture,
     addVacation,
     removeVacation,
+    saveAbsence,
+    removeAbsence,
     resetStatsFrom,
     clearStatsReset,
   }

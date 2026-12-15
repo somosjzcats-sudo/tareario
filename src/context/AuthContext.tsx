@@ -8,7 +8,7 @@ interface AuthCtx {
   requiresLogin: boolean
   loading: boolean
   session: Session | null
-  /** persona derivada de los metadatos del usuario autenticado (user_metadata.person) */
+  /** Miembro del hogar de la cuenta conectada. */
   authPerson: PersonId | null
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   signOut: () => Promise<void>
@@ -140,7 +140,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Sin hogar no hay datos que enseñar: se trata como sesión sin
     // configurar (ver App).
     session,
-    authPerson: current?.member && (current.member.id === 'zaira' || current.member.id === 'jef') ? current.member.id : current?.household ? personFromSession(session) : null,
+    authPerson: current?.member ? current.member.id : current?.household ? personFromSession(session) : null,
     household: current?.household ?? null,
     member: current?.member ?? null,
     isPlatformAdmin: current?.isPlatformAdmin ?? false,

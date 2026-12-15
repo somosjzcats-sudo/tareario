@@ -2,7 +2,9 @@ import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { useState } from 'react'
 import { useHome } from '../context/HomeContext'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { allLabel, everyone, personInfo } from '../lib/members'
+import { PersonOptions } from './People'
 import { newId } from '../lib/ids'
 import type { Activity, Who } from '../lib/types'
 import { NewOneOffForm, OneOffDetail, OneOffRow } from './PendientesView'
@@ -10,10 +12,10 @@ import { NewOneOffForm, OneOffDetail, OneOffRow } from './PendientesView'
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
 
 export function whoLabel(who: Who) {
-  return who === 'both' ? 'los dos' : PEOPLE_INFO[who].name
+  return who === 'both' ? allLabel() : personInfo(who).name
 }
 export function whoColor(who: Who) {
-  return who === 'both' ? 'var(--color-accent)' : PEOPLE_INFO[who].color
+  return who === 'both' ? 'var(--color-accent)' : personInfo(who).color
 }
 
 /** «sáb 12» o «vie 11 – dom 13» si dura varios días. */
@@ -92,14 +94,14 @@ export function ActivityItem({ activity, showDate }: { activity: Activity; showD
           </div>
           {a.notes.map((n) => (
             <p key={n.id} className="text-xs rounded-lg px-2.5 py-1.5" style={{ background: 'var(--color-surface-2)' }}>
-              <span style={{ color: PEOPLE_INFO[n.author].color }}>{PEOPLE_INFO[n.author].name}:</span> {n.text}
+              <span style={{ color: personInfo(n.author).color }}>{personInfo(n.author).name}:</span> {n.text}
             </p>
           ))}
           <form
             onSubmit={(e) => {
               e.preventDefault()
               if (!note.trim()) return
-              void saveActivity({ ...a, notes: [...a.notes, { id: newId('n'), date: new Date().toISOString(), author: me ?? 'zaira', text: note.trim() }] })
+              void saveActivity({ ...a, notes: [...a.notes, { id: newId('n'), date: new Date().toISOString(), author: me ?? everyone()[0], text: note.trim() }] })
               setNote('')
             }}
             className="flex gap-2"
@@ -180,9 +182,7 @@ export function ActivityForm({ activity, defaultDate, minDate, maxDate, onDone }
       <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
         Quién
         <select value={who} onChange={(e) => setWho(e.target.value as Who)} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle}>
-          <option value="both">Los dos</option>
-          <option value="zaira">Zaira</option>
-          <option value="jef">Jef</option>
+          <PersonOptions both include={who} />
         </select>
       </label>
       <div className="flex gap-2">

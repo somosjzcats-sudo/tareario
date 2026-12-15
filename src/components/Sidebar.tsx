@@ -1,6 +1,7 @@
 import type { Tab } from './NavBar'
 import { COCINA_SUBS, type CocinaSub } from './CompraView'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { personInfo } from '../lib/members'
 import { useAuth } from '../context/AuthContext'
 
 const TABS: { id: Tab; label: string; emoji: string }[] = [
@@ -79,11 +80,11 @@ export default function Sidebar({ active, onChange, cocinaSub, onCocinaSub }: { 
         <div className="mt-auto flex items-center gap-2 px-1 pt-4 border-t" style={{ borderColor: 'var(--color-border)' }}>
           <span
             className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
-            style={{ background: PEOPLE_INFO[me].color, color: 'var(--color-on-accent)' }}
+            style={{ background: personInfo(me).color, color: 'var(--color-on-accent)' }}
           >
-            {PEOPLE_INFO[me].name.slice(0, 1)}
+            {personInfo(me).emoji}
           </span>
-          <span className="text-xs text-[color:var(--color-text-dim)] flex-1">Conectado como {PEOPLE_INFO[me].name}</span>
+          <span className="text-xs text-[color:var(--color-text-dim)] flex-1">Conectado como {personInfo(me).name}</span>
           {requiresLogin && (
             <button
               onClick={() => void signOut()}

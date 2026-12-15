@@ -1,8 +1,9 @@
 import { addDays, differenceInCalendarDays, endOfMonth, format, parseISO, startOfMonth, startOfWeek } from 'date-fns'
 import type { Habit, HabitLog, PersonId } from './types'
+import { everyone } from './members'
 
 export function habitPeople(h: Habit): PersonId[] {
-  return h.who === 'both' ? ['zaira', 'jef'] : [h.who]
+  return h.who === 'both' ? everyone() : [h.who]
 }
 
 export function logId(habitId: string, person: PersonId, date: string) {
