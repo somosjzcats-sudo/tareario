@@ -157,8 +157,8 @@ las mismas dos variables de entorno en su panel.
 
 ## Uso del día a día
 
-- **Hoy**: tus tareas de hoy con check ✅, y las de tu pareja para que veáis
-  la carga de ambos. El botón 🔁 cambia el responsable de una tarea concreta
+- **Hoy**: tus tareas de hoy con check ✅, y las de los demás para que veáis
+  la carga de todos. El botón 🔁 cambia el responsable de una tarea concreta
   (útil si os intercambiáis un turno).
 - **Semana**: calendario semanal desplegable, día a día, con el reparto de
   minutos de cada uno.
@@ -173,6 +173,14 @@ las mismas dos variables de entorno en su panel.
   para editar cualquier campo de una existente, y 🗑️ para borrarla (pide
   confirmación porque también borra su historial). También podéis
   pausar/activar tareas sin borrarlas y cerrar sesión.
+- **Miembros del hogar** (Ajustes): los admins añaden a más gente (peques,
+  abuelos…) con su emoji, color y papel (👑 admin, 🧑 adulto, 🧒 peque) y
+  eligen cuánto entra cada uno en el reparto (completa, media, un poquito o
+  nada). Los perfiles sin cuenta se usan desde el móvil de un adulto
+  (Ajustes › Cuenta › ¿Quién usa la app ahora?). Los canjes de los peques
+  esperan el sí de un admin; si dice que no, recuperan sus estrellas.
+- **Ausencias** (Ajustes): cuando alguien no está unos días, sus tareas
+  pasan a los demás y no le cuenta nada como perdido.
 
 ## Estructura del proyecto
 

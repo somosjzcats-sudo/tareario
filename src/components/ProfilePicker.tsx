@@ -1,9 +1,8 @@
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
-import type { PersonId } from '../lib/types'
+import { useProfile } from '../context/ProfileContext'
+import { personInfo } from '../lib/members'
 
 export default function ProfilePicker() {
-  const { setMe } = useProfile()
-  const ids: PersonId[] = ['zaira', 'jef']
+  const { setMe, switchable: ids } = useProfile()
 
   return (
     <div className="min-h-screen flex flex-col items-center justify-center gap-8 px-6 safe-top safe-bottom">
@@ -12,21 +11,21 @@ export default function ProfilePicker() {
         <h1 className="text-2xl font-semibold">Tareario</h1>
         <p className="text-[color:var(--color-text-dim)] text-sm">¿Quién eres tú en este dispositivo?</p>
       </div>
-      <div className="flex gap-4 w-full max-w-sm">
+      <div className="grid grid-cols-2 gap-4 w-full max-w-sm">
         {ids.map((id) => {
-          const p = PEOPLE_INFO[id]
+          const p = personInfo(id)
           return (
             <button
               key={id}
               onClick={() => setMe(id)}
-              className="flex-1 rounded-2xl border py-8 flex flex-col items-center gap-3 active:scale-95 transition"
+              className="rounded-2xl border py-8 flex flex-col items-center gap-3 active:scale-95 transition"
               style={{ borderColor: p.color, background: 'var(--color-surface)' }}
             >
               <span
-                className="w-14 h-14 rounded-full flex items-center justify-center text-xl font-bold"
+                className="w-14 h-14 rounded-full flex items-center justify-center text-3xl font-bold"
                 style={{ background: p.color, color: 'var(--color-on-accent)' }}
               >
-                {p.name.slice(0, 1)}
+                {p.emoji}
               </span>
               <span className="font-medium">{p.name}</span>
             </button>

@@ -52,7 +52,7 @@ export default function App() {
               ? householdError
               : !household
                 ? 'Has iniciado sesión, pero tu cuenta no es miembro de ningún hogar. Pide a quien administra tu hogar que te añada.'
-                : 'Tu cuenta ha iniciado sesión pero no tiene asignado a quién pertenece (Zaira o Jef). Pide a quien configuró Supabase que lo revise.'}
+                : 'Tu cuenta ha iniciado sesión pero no tiene asignado a quién pertenece (qué miembro del hogar es). Pide a quien configuró Supabase que lo revise.'}
           </p>
           <p className="text-xs text-[color:var(--color-text-dim)] max-w-sm">
             Si ya lo has arreglado en Supabase, cierra sesión y vuelve a entrar.

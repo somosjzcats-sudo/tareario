@@ -2,7 +2,8 @@ import { addDays, format, isToday, startOfWeek } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { useMemo, useState } from 'react'
 import { useData } from '../context/DataContext'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { everyone, personInfo } from '../lib/members'
 import TaskCard from './TaskCard'
 import { useHome } from '../context/HomeContext'
 import { ActivityForm, ActivityItem } from './Activities'
@@ -52,8 +53,10 @@ export default function WeekView() {
           const items = byDate.get(dateStr) ?? []
           const isOpen = openDay === dateStr
           const weekend = d.getDay() === 0 || d.getDay() === 6
-          const minutesByPerson = { zaira: 0, jef: 0 }
-          for (const o of items) minutesByPerson[o.assignedTo] += tasksById.get(o.taskId)?.minutes ?? 0
+          const minutesByPerson: Record<string, number> = {}
+          for (const o of items) minutesByPerson[o.assignedTo] = (minutesByPerson[o.assignedTo] ?? 0) + (tasksById.get(o.taskId)?.minutes ?? 0)
+          const order = everyone()
+          const shown = [...order.filter((p) => p in minutesByPerson || order.length <= 2), ...Object.keys(minutesByPerson).filter((p) => !order.includes(p))]
           const doneCount = items.filter((o) => o.status === 'done').length
           const dayActs = activities.filter((a) => activityOn(a, dateStr)).sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''))
           const dayDue = oneOffs.filter((o) => o.dueDate === dateStr && o.status !== 'done')
@@ -75,8 +78,11 @@ export default function WeekView() {
                   {dayActs.length > 0 && <span title="Actividades">📅 {dayActs.length}</span>}
                   {dayDue.length > 0 && <span title="Puntuales">📌 {dayDue.length}</span>}
                   <span>{doneCount}/{items.length}</span>
-                  <span style={{ color: PEOPLE_INFO.zaira.color }}>{minutesByPerson.zaira}m</span>
-                  <span style={{ color: PEOPLE_INFO.jef.color }}>{minutesByPerson.jef}m</span>
+                  {shown.map((p) => (
+                    <span key={p} style={{ color: personInfo(p).color }} title={personInfo(p).name}>
+                      {order.length > 2 ? personInfo(p).emoji : ''}{minutesByPerson[p] ?? 0}m
+                    </span>
+                  ))}
                   <span>{isOpen ? '▲' : '▼'}</span>
                 </div>
               </button>
@@ -92,7 +98,7 @@ export default function WeekView() {
                   )}
                   {items.length === 0 && <p className="text-xs text-[color:var(--color-text-dim)] italic px-2 pb-2">Sin tareas.</p>}
                   {items
-                    .sort((a, b) => (a.assignedTo === b.assignedTo ? 0 : a.assignedTo === 'zaira' ? -1 : 1))
+                    .sort((a, b) => order.indexOf(a.assignedTo) - order.indexOf(b.assignedTo))
                     .map((o) => {
                       const t = tasksById.get(o.taskId)
                       if (!t) return null

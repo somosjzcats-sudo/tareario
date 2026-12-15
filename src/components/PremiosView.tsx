@@ -2,10 +2,11 @@ import { useState } from 'react'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { useStars } from '../context/StarsContext'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { everyone, personInfo } from '../lib/members'
 import { todayStr } from '../context/DataContext'
 import { newId } from '../lib/ids'
-import { STREAK_CHEST_DAYS, SUGGESTED_JARS, SUGGESTED_REWARDS, TASKS_PER_CHEST, type Reward } from '../lib/stars'
+import { STREAK_CHEST_DAYS, SUGGESTED_JARS, SUGGESTED_REWARDS, TASKS_PER_CHEST, isRejected, isWaiting, type Reward } from '../lib/stars'
 import type { PersonId } from '../lib/types'
 
 const card = { background: 'var(--color-surface)', borderColor: 'var(--color-border)' }
@@ -14,14 +15,17 @@ const SOFT = ['#FFE1EC', '#E3F8F4', '#FFF0C2', '#ECE6FF', '#FFE6D5', '#E0F0FF']
 
 export default function PremiosView() {
   const { me } = useProfile()
-  const { summaries, rewards, redemptions, redeem, setEnjoyed, saveReward, deleteReward } = useStars()
+  const { summaries, rewards, redemptions, redeem, setEnjoyed, decide, saveReward, deleteReward } = useStars()
   const [managing, setManaging] = useState(false)
   const [err, setErr] = useState<string | null>(null)
   if (!me) return null
   const mine = summaries[me]
-  const partner: PersonId = me === 'zaira' ? 'jef' : 'zaira'
-  const pending = redemptions.filter((r) => !r.enjoyedAt)
-  const enjoyed = redemptions.filter((r) => r.enjoyedAt).slice(0, 8)
+  const others: PersonId[] = everyone().filter((p) => p !== me)
+  const isKid = personInfo(me).role === 'kid'
+  const isAdmin = personInfo(me).role === 'admin'
+  const waiting = redemptions.filter(isWaiting)
+  const pending = redemptions.filter((r) => !r.enjoyedAt && !isWaiting(r) && !isRejected(r))
+  const enjoyed = redemptions.filter((r) => r.enjoyedAt && !isRejected(r)).slice(0, 8)
 
   const run = async (fn: () => Promise<unknown>) => {
     setErr(null)
@@ -50,7 +54,7 @@ export default function PremiosView() {
       {err && <p className="text-xs mb-3" style={{ color: 'var(--color-danger)' }}>⚠️ {err}</p>}
 
       <div className="grid md:grid-cols-3 gap-3 mb-6">
-        <div className="rounded-3xl p-4 text-white" style={{ background: PEOPLE_INFO[me].color }}>
+        <div className="rounded-3xl p-4 text-white" style={{ background: personInfo(me).color }}>
           <p className="text-sm font-semibold opacity-90">Tu monedero 👛</p>
           <p className="text-4xl font-bold leading-tight" style={{ fontFamily: 'var(--font-heading)' }}>⭐ {mine.balance}</p>
           <p className="text-sm opacity-95">+{mine.thisWeek} esta semana</p>
@@ -58,7 +62,11 @@ export default function PremiosView() {
             Tareas {mine.fromTasks} · Hábitos {mine.fromHabits} · Puntuales {mine.fromOneOffs}
             {mine.fromChests > 0 ? ` · Cofres ${mine.fromChests}` : ''} · Gastado {mine.spent}
           </p>
-          <p className="text-xs opacity-90 mt-1">{PEOPLE_INFO[partner].name} tiene ⭐ {summaries[partner].balance}</p>
+          {others.length > 0 && (
+            <p className="text-xs opacity-90 mt-1">
+              {others.map((p) => `${personInfo(p).emoji} ${personInfo(p).name} ⭐ ${summaries[p].balance}`).join(' · ')}
+            </p>
+          )}
         </div>
         <JarCard />
         <ChestCard person={me} />
@@ -67,9 +75,11 @@ export default function PremiosView() {
       <section className="mb-6">
         <div className="flex items-center justify-between mb-2">
           <h2 className="text-lg font-bold" style={{ fontFamily: 'var(--font-heading)' }}>La tienda</h2>
-          <button onClick={() => setManaging((m) => !m)} className="text-sm font-semibold px-3 py-2 rounded-full" style={{ background: 'var(--color-surface-2)' }}>
-            {managing ? 'Listo' : '✏️ Editar premios'}
-          </button>
+          {!isKid && (
+            <button onClick={() => setManaging((m) => !m)} className="text-sm font-semibold px-3 py-2 rounded-full" style={{ background: 'var(--color-surface-2)' }}>
+              {managing ? 'Listo' : '✏️ Editar premios'}
+            </button>
+          )}
         </div>
         {rewards.length === 0 && (
           <div className="rounded-2xl border border-dashed p-4 text-center space-y-2" style={{ borderColor: 'var(--color-border)' }}>
@@ -93,7 +103,7 @@ export default function PremiosView() {
                   className="text-sm font-bold px-3 py-2 rounded-full disabled:cursor-not-allowed"
                   style={{ background: mine.balance < r.cost ? 'rgba(255,255,255,.7)' : 'var(--color-star)', color: '#3B2F3A' }}
                 >
-                  {mine.balance < r.cost ? `Te faltan ${r.cost - mine.balance} ⭐` : `Canjear · ${r.cost} ⭐`}
+                  {mine.balance < r.cost ? `Te faltan ${r.cost - mine.balance} ⭐` : isKid ? `Pedir · ${r.cost} ⭐` : `Canjear · ${r.cost} ⭐`}
                 </button>
               </div>
             ),
@@ -107,18 +117,52 @@ export default function PremiosView() {
         )}
       </section>
 
+      {waiting.length > 0 && (
+        <section className="mb-6">
+          <h2 className="text-lg font-bold mb-2" style={{ fontFamily: 'var(--font-heading)' }}>Esperando el sí 🙋</h2>
+          <p className="text-xs text-[color:var(--color-text-dim)] mb-2">
+            {isAdmin ? 'Los canjes de los peques necesitan que un admin diga que sí. Si dices que no, recuperan sus estrellas.' : 'Un admin tiene que aprobarlo. Mientras, las estrellas quedan apartadas.'}
+          </p>
+          <div className="space-y-2">
+            {waiting.map((r) => (
+              <div key={r.id} className="rounded-2xl border-2 px-3 py-2.5 flex items-center gap-3 flex-wrap" style={{ borderColor: personInfo(r.person).color, background: 'var(--color-surface)' }}>
+                <span className="text-2xl">{r.emoji}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-bold">{r.name}</span>
+                  <span className="block text-xs text-[color:var(--color-text-dim)]">
+                    {personInfo(r.person).emoji} {personInfo(r.person).name} · {r.cost} ⭐ · {format(new Date(r.createdAt), "d 'de' MMM", { locale: es })}
+                  </span>
+                </span>
+                {isAdmin ? (
+                  <span className="flex gap-2">
+                    <button onClick={() => run(() => decide(r, false, me))} className="text-sm font-semibold px-3 py-2 rounded-full" style={{ background: 'var(--color-surface-2)' }}>
+                      Ahora no
+                    </button>
+                    <button onClick={() => run(() => decide(r, true, me))} className="text-sm font-semibold px-3 py-2 rounded-full" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
+                      ¡Sí! 👍
+                    </button>
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full" style={{ background: 'var(--color-star-soft)' }}>⏳ Esperando</span>
+                )}
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <div className="grid md:grid-cols-2 gap-6">
         <section>
           <h2 className="text-lg font-bold mb-2" style={{ fontFamily: 'var(--font-heading)' }}>Por disfrutar</h2>
           {pending.length === 0 && <p className="text-sm text-[color:var(--color-text-dim)] italic">Nada pendiente. ¡A por el primer canje!</p>}
           <div className="space-y-2">
             {pending.map((r) => (
-              <div key={r.id} className="rounded-2xl border-2 border-dashed px-3 py-2.5 flex items-center gap-3" style={{ borderColor: PEOPLE_INFO[r.person].color, background: 'var(--color-surface)' }}>
+              <div key={r.id} className="rounded-2xl border-2 border-dashed px-3 py-2.5 flex items-center gap-3" style={{ borderColor: personInfo(r.person).color, background: 'var(--color-surface)' }}>
                 <span className="text-2xl">{r.emoji}</span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-sm font-bold">{r.name}</span>
                   <span className="block text-xs text-[color:var(--color-text-dim)]">
-                    {PEOPLE_INFO[r.person].name} · {r.source === 'chest' ? 'salió en un cofre' : `${r.cost} ⭐`} · {format(new Date(r.createdAt), "d 'de' MMM", { locale: es })}
+                    {personInfo(r.person).name} · {r.source === 'chest' ? 'salió en un cofre' : `${r.cost} ⭐`} · {format(new Date(r.createdAt), "d 'de' MMM", { locale: es })}
                   </span>
                 </span>
                 <button onClick={() => run(() => setEnjoyed(r, true))} className="text-sm font-semibold px-3 py-2 rounded-full" style={{ background: 'var(--color-accent-soft)', color: 'var(--color-accent)' }}>
@@ -136,7 +180,7 @@ export default function PremiosView() {
               <div key={r.id} className="flex items-center gap-2 text-sm">
                 <span>{r.emoji}</span>
                 <span className="flex-1">{r.name}</span>
-                <span className="text-xs" style={{ color: PEOPLE_INFO[r.person].color }}>{PEOPLE_INFO[r.person].name}</span>
+                <span className="text-xs" style={{ color: personInfo(r.person).color }}>{personInfo(r.person).name}</span>
                 <button onClick={() => run(() => setEnjoyed(r, false))} className="text-xs underline text-[color:var(--color-text-dim)]" title="Volver a «por disfrutar»">deshacer</button>
               </div>
             ))}
@@ -200,7 +244,7 @@ function NewReward({ onSave }: { onSave: (r: Reward) => void }) {
   )
 }
 
-/** El tarro común: se llena con todo lo que ganáis los dos. */
+/** El tarro común: se llena con todo lo que gana el hogar. */
 export function JarCard({ compact = false, onOpen }: { compact?: boolean; onOpen?: () => void }) {
   const { jar, jarAmount, jarDone, saveJar, completeJar } = useStars()
   const [editing, setEditing] = useState(false)
@@ -316,14 +360,14 @@ export function ChestCard({ person }: { person: PersonId }) {
  * disfrutar y cómo va el tarro. */
 export function PremiosMeetingStep() {
   const { summaries, redemptions } = useStars()
-  const pending = redemptions.filter((r) => !r.enjoyedAt)
-  const people: PersonId[] = ['zaira', 'jef']
+  const pending = redemptions.filter((r) => !r.enjoyedAt && !isRejected(r))
+  const people: PersonId[] = everyone()
   return (
     <div className="space-y-4">
       <div className="grid grid-cols-2 gap-3">
         {people.map((p) => (
-          <div key={p} className="rounded-2xl p-3 text-white" style={{ background: PEOPLE_INFO[p].color }}>
-            <p className="text-sm font-semibold">{PEOPLE_INFO[p].name}</p>
+          <div key={p} className="rounded-2xl p-3 text-white" style={{ background: personInfo(p).color }}>
+            <p className="text-sm font-semibold">{personInfo(p).emoji} {personInfo(p).name}</p>
             <p className="text-2xl font-bold" style={{ fontFamily: 'var(--font-heading)' }}>+{summaries[p].thisWeek} ⭐</p>
             <p className="text-xs opacity-95">esta semana · saldo {summaries[p].balance} · 🔥 {summaries[p].streak.current}</p>
           </div>
@@ -337,7 +381,7 @@ export function PremiosMeetingStep() {
         ) : (
           <ul className="text-sm space-y-1">
             {pending.map((r) => (
-              <li key={r.id}>{r.emoji} {r.name} · <span style={{ color: PEOPLE_INFO[r.person].color }}>{PEOPLE_INFO[r.person].name}</span></li>
+              <li key={r.id}>{r.emoji} {r.name} · <span style={{ color: personInfo(r.person).color }}>{personInfo(r.person).name}</span>{isWaiting(r) ? ' · ⏳ falta el sí' : ''}</li>
             ))}
           </ul>
         )}

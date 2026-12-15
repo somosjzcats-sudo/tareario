@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react'
 import { ROOMS } from '../data/tasks'
 import { useData } from '../context/DataContext'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { personInfo } from '../lib/members'
 import { useAuth } from '../context/AuthContext'
 import TaskEditor from './TaskEditor'
+import MembersSettings from './MembersSettings'
 import type { TaskDef } from '../lib/types'
 
 const FREQ_META: Record<TaskDef['frequency'], { label: string; icon: string; color: string }> = {
@@ -43,7 +45,7 @@ function newVacationId(): string {
 
 export default function SettingsView() {
   const { tasks, upsertTask, deleteTask, regenerateFuture, demoMode, vacations, addVacation, removeVacation } = useData()
-  const { me, setMe, canSwitch } = useProfile()
+  const { me, setMe, canSwitch, switchable, accountPerson } = useProfile()
   const { requiresLogin, session, signOut, household, member, isPlatformAdmin } = useAuth()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
@@ -206,36 +208,19 @@ export default function SettingsView() {
 
       {demoMode && (
         <div className="rounded-xl border px-3 py-2.5 mb-4 text-xs" style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-warn)', color: 'var(--color-warn)' }}>
-          Modo demo: los datos se guardan solo en este dispositivo (localStorage) porque Supabase no está configurado todavía. Mira el README para conectar Supabase y compartir el calendario entre los dos móviles/PC.
+          Modo demo: los datos se guardan solo en este dispositivo (localStorage) porque Supabase no está configurado todavía. Mira el README para conectar Supabase y compartir el calendario entre vuestros móviles y el PC.
         </div>
       )}
 
-      <section className="mb-5 md:max-w-sm">
+      <section className="mb-5 md:max-w-xl">
         <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide mb-2">Cuenta</h2>
-        {canSwitch ? (
-          <div className="flex gap-2">
-            {(['zaira', 'jef'] as const).map((id) => (
-              <button
-                key={id}
-                onClick={() => setMe(id)}
-                className="flex-1 rounded-lg border py-2 text-sm font-medium"
-                style={{
-                  borderColor: PEOPLE_INFO[id].color,
-                  background: me === id ? PEOPLE_INFO[id].color : 'transparent',
-                  color: me === id ? 'var(--color-on-accent)' : PEOPLE_INFO[id].color,
-                }}
-              >
-                {PEOPLE_INFO[id].name}
-              </button>
-            ))}
-          </div>
-        ) : (
+        {requiresLogin && (
           <div
-            className="rounded-lg border px-3 py-2.5 flex items-center justify-between gap-3"
+            className="rounded-lg border px-3 py-2.5 mb-2 flex items-center justify-between gap-3"
             style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}
           >
             <div className="min-w-0">
-              <p className="text-sm font-medium truncate">{me ? PEOPLE_INFO[me].name : '—'}</p>
+              <p className="text-sm font-medium truncate">{accountPerson ? `${personInfo(accountPerson).emoji} ${personInfo(accountPerson).name}` : '—'}</p>
               <p className="text-[11px] text-[color:var(--color-text-dim)] truncate">{session?.user?.email}</p>
               {household && (
                 <p className="text-[11px] text-[color:var(--color-text-dim)] truncate">
@@ -245,22 +230,46 @@ export default function SettingsView() {
                 </p>
               )}
             </div>
-            {requiresLogin && (
-              <button
-                onClick={() => void signOut()}
-                className="text-xs font-medium px-3 py-1.5 rounded-lg shrink-0"
-                style={{ background: 'var(--color-surface-2)', color: 'var(--color-danger)' }}
-              >
-                Cerrar sesión
-              </button>
-            )}
+            <button
+              onClick={() => void signOut()}
+              className="text-xs font-medium px-3 py-1.5 rounded-lg shrink-0"
+              style={{ background: 'var(--color-surface-2)', color: 'var(--color-danger)' }}
+            >
+              Cerrar sesión
+            </button>
           </div>
+        )}
+        {canSwitch && (
+          <>
+            <p className="text-[11px] text-[color:var(--color-text-dim)] mb-1.5">
+              {requiresLogin ? '¿Quién usa la app ahora en este dispositivo? Los peques sin cuenta pueden usar tu móvil.' : '¿Quién eres en este dispositivo?'}
+            </p>
+            <div className="flex gap-2 flex-wrap">
+              {switchable.map((id) => (
+                <button
+                  key={id}
+                  onClick={() => setMe(id)}
+                  aria-pressed={me === id}
+                  className="rounded-full border px-3 py-1.5 text-sm font-medium"
+                  style={{
+                    borderColor: personInfo(id).color,
+                    background: me === id ? personInfo(id).color : 'transparent',
+                    color: me === id ? 'var(--color-on-accent)' : personInfo(id).color,
+                  }}
+                >
+                  {personInfo(id).emoji} {personInfo(id).name}
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </section>
 
+      <MembersSettings />
+
       <section className="mb-4">
         <p className="text-xs text-[color:var(--color-text-dim)]">
-          Carga diaria activa: <strong className="text-[color:var(--color-text)]">{totalMinutesDaily} min/día</strong> combinados en tareas diarias (objetivo ≈ 60 min/día entre los dos, el resto lo reparten las tareas semanales/mensuales).
+          Carga diaria activa: <strong className="text-[color:var(--color-text)]">{totalMinutesDaily} min/día</strong> combinados en tareas diarias (objetivo ≈ 60 min/día entre todos, el resto lo reparten las tareas semanales/mensuales).
         </p>
       </section>
 
@@ -477,8 +486,8 @@ export default function SettingsView() {
                     <span>{t.minutes} min</span>
                     {fixedDayLabel(t) && <span>{fixedDayLabel(t)}</span>}
                     {t.fixedPerson && (
-                      <span style={{ color: t.fixedPerson === 'zaira' ? 'var(--color-zaira)' : 'var(--color-jef)' }}>
-                        {t.fixedPerson === 'zaira' ? '💗 siempre Zaira' : '💙 siempre Jef'}
+                      <span style={{ color: personInfo(t.fixedPerson).color }}>
+                        {personInfo(t.fixedPerson).emoji} siempre {personInfo(t.fixedPerson).name}
                       </span>
                     )}
                   </div>

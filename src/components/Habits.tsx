@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useHome } from '../context/HomeContext'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { allLabel, personInfo } from '../lib/members'
+import { PersonOptions } from './People'
 import { todayStr } from '../context/DataContext'
 import { countIn, habitPeople, logId, progressLabel, targetLabel } from '../lib/habits'
 import { newId } from '../lib/ids'
@@ -32,7 +34,7 @@ export function HabitsBar({ person, onManage }: { person: PersonId; onManage?: (
       {lastDays.map((d, i) => {
         const done = mine.filter((h) => habitLogs.some((l) => l.id === logId(h.id, person, d))).length
         return (
-          <button key={d} onClick={() => setDay(d)} aria-pressed={day === d} className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize" style={{ background: day === d ? PEOPLE_INFO[person].color : 'var(--color-surface)', color: day === d ? 'var(--color-on-accent)' : 'var(--color-text-dim)', border: '1px solid var(--color-border)' }}>
+          <button key={d} onClick={() => setDay(d)} aria-pressed={day === d} className="shrink-0 px-2.5 py-1 rounded-full text-[11px] font-semibold capitalize" style={{ background: day === d ? personInfo(person).color : 'var(--color-surface)', color: day === d ? 'var(--color-on-accent)' : 'var(--color-text-dim)', border: '1px solid var(--color-border)' }}>
             {dayName(d, i)}{done > 0 ? ` · ${done}✓` : ''}
           </button>
         )
@@ -54,8 +56,8 @@ export function HabitsBar({ person, onManage }: { person: PersonId; onManage?: (
               aria-label={monthly ? `Sumar uno a ${h.name}` : `${doneToday ? 'Desmarcar' : 'Marcar'} ${h.name}`}
               className="w-12 h-12 rounded-full flex items-center justify-center text-xl transition"
               style={{
-                border: `2.5px ${monthly ? 'dashed' : 'solid'} ${PEOPLE_INFO[person].color}`,
-                background: filled ? PEOPLE_INFO[person].color : 'transparent',
+                border: `2.5px ${monthly ? 'dashed' : 'solid'} ${personInfo(person).color}`,
+                background: filled ? personInfo(person).color : 'transparent',
               }}
             >
               {monthly ? <span className="text-sm font-bold">{monthCount}/{goal}</span> : doneToday ? '✓' : h.emoji}
@@ -124,7 +126,7 @@ export default function HabitosView() {
           className="mb-4 text-sm rounded-xl border px-3 py-3 w-full text-left"
           style={{ borderColor: 'var(--color-accent)', color: 'var(--color-accent)' }}
         >
-          ✨ Añadir «🚶‍♀️ Salir a andar antes del trabajo» para los dos, cada día
+          ✨ Añadir «🚶‍♀️ Salir a andar antes del trabajo» para {allLabel()}, cada día
         </button>
       )}
 
@@ -135,13 +137,13 @@ export default function HabitosView() {
             <div className="flex-1 min-w-0">
               <p className="text-sm font-medium">{h.name}</p>
               <p className="text-[11px] text-[color:var(--color-text-dim)]">
-                {targetLabel(h)} · {h.who === 'both' ? 'los dos (cada uno su check)' : PEOPLE_INFO[h.who].name}
+                {targetLabel(h)} · {h.who === 'both' ? `${allLabel()} (cada uno su check)` : personInfo(h.who).name}
                 {h.archived ? ' · archivado' : ''}
               </p>
               <p className="text-[11px] mt-0.5 flex gap-3 flex-wrap">
                 {habitPeople(h).map((p) => (
-                  <span key={p} style={{ color: PEOPLE_INFO[p].color }}>
-                    {PEOPLE_INFO[p].name}: {progressLabel(h, habitLogs, p, today)}
+                  <span key={p} style={{ color: personInfo(p).color }}>
+                    {personInfo(p).name}: {progressLabel(h, habitLogs, p, today)}
                   </span>
                 ))}
               </p>
@@ -202,9 +204,7 @@ function HabitForm({ habit, onCancel, onSave, onDelete }: { habit: Habit | null;
         <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
           Para quién
           <select value={who} onChange={(e) => setWho(e.target.value as Who)} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle}>
-            <option value="both">Los dos (cada uno marca el suyo)</option>
-            <option value="zaira">Zaira</option>
-            <option value="jef">Jef</option>
+            <PersonOptions both bothLabel={`${allLabel(true)} (cada uno marca el suyo)`} include={who} />
           </select>
         </label>
         <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
