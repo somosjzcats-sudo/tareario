@@ -1,4 +1,4 @@
-import { supabase, supabaseConfigured } from './supabase'
+import { PAGE_SIZE, supabase, supabaseConfigured } from './supabase'
 import type { Occurrence, PersonId, TaskDef } from './types'
 import type { VacationRange } from './availability'
 import { TASKS as SEED_TASKS } from '../data/tasks'
@@ -213,9 +213,24 @@ class SupabaseStore implements Store {
     if (error) throw error
   }
   async getOccurrences() {
-    const { data, error } = await supabase.from('occurrences').select('*').order('date', { ascending: true })
-    if (error) throw error
-    return (data ?? []).map(fromDbOcc)
+    // Supabase devuelve como mucho 1000 filas por consulta. Con meses de uso
+    // hay bastantes más ocurrencias, así que hay que pedirlas por páginas:
+    // si no, las más recientes (hoy, ayer…) no llegaban nunca a la app, que
+    // las volvía a crear como pendientes y el histórico salía vacío.
+    const rows: Record<string, unknown>[] = []
+    for (let from = 0; ; ) {
+      const { data, error } = await supabase
+        .from('occurrences')
+        .select('*')
+        .order('date', { ascending: true })
+        .order('id', { ascending: true })
+        .range(from, from + PAGE_SIZE - 1)
+      if (error) throw error
+      if (!data || data.length === 0) break
+      rows.push(...data)
+      from += data.length
+    }
+    return rows.map(fromDbOcc)
   }
   async insertOccurrences(occs: Occurrence[]) {
     if (occs.length === 0) return

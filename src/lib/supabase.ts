@@ -11,3 +11,7 @@ export const supabaseConfigured = Boolean(url && anonKey)
 export const supabase = supabaseConfigured
   ? createClient(url as string, anonKey as string)
   : (null as unknown as ReturnType<typeof createClient>)
+
+/** Máximo de filas que Supabase devuelve en una sola consulta (lo demás
+ * hay que pedirlo por páginas con `.range`). */
+export const PAGE_SIZE = 1000

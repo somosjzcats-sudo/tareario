@@ -27,6 +27,27 @@ const WINDOW_FWD_DAYS = 42
 const APP_ORIGIN_DATE = '2026-09-19'
 const APP_ORIGIN_DATE_OBJ = new Date(`${APP_ORIGIN_DATE}T00:00:00`)
 
+/** Ids de las ocurrencias pendientes que sobran porque ya hay otra de la
+ * misma tarea el mismo día. Se conserva primero la hecha, luego la perdida y,
+ * entre pendientes, la creada antes. */
+function duplicatePendingIds(occs: Occurrence[]): string[] {
+  const rank = (o: Occurrence) => (o.status === 'done' ? 0 : o.status === 'missed' ? 1 : 2)
+  const groups = new Map<string, Occurrence[]>()
+  for (const o of occs) {
+    const key = `${o.taskId}_${o.date}`
+    const g = groups.get(key)
+    if (g) g.push(o)
+    else groups.set(key, [o])
+  }
+  const out: string[] = []
+  for (const g of groups.values()) {
+    if (g.length < 2) continue
+    const sorted = [...g].sort((a, b) => rank(a) - rank(b) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+    for (const o of sorted.slice(1)) if (o.status === 'pending') out.push(o.id)
+  }
+  return out
+}
+
 function todayStr() {
   return format(new Date(), 'yyyy-MM-dd')
 }
@@ -133,6 +154,19 @@ export function DataProvider({ children }: { children: ReactNode }) {
       if (staleIds.length > 0) {
         await store.deleteOccurrences(staleIds)
         currentOccs = currentOccs.filter((o) => o.date >= APP_ORIGIN_DATE)
+      }
+
+      // 0b. Quitar duplicados (misma tarea, mismo día). No deberían existir,
+      //     pero mientras la app solo leía las primeras 1000 ocurrencias de
+      //     Supabase pudo volver a crear alguna que ya estaba (p. ej. una que
+      //     se había corrido de fecha). Nunca se borra una hecha o perdida:
+      //     solo sobran las pendientes repetidas, y si todas están
+      //     pendientes se queda la más antigua.
+      const dupIds = duplicatePendingIds(currentOccs)
+      if (dupIds.length > 0) {
+        await store.deleteOccurrences(dupIds)
+        const dupSet = new Set(dupIds)
+        currentOccs = currentOccs.filter((o) => !dupSet.has(o.id))
       }
 
       // 1. Recolocar las pendientes "no tolerantes" a vacaciones (las
