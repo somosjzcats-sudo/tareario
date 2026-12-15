@@ -181,23 +181,23 @@ class SupabaseStore implements Store {
   async getTasks() {
     const { data, error } = await supabase.from('tasks').select('*').eq('household_id', hid())
     if (error) throw error
-    let tasks: TaskDef[]
-    if (!data || data.length === 0) {
-      await supabase.from('tasks').upsert(SEED_TASKS.map((t) => ({ ...toDbTask(t), household_id: hid() })), { onConflict: 'household_id,id' })
-      tasks = SEED_TASKS
-    } else {
-      tasks = data.map(fromDbTask)
-    }
+    // Un hogar nuevo empieza sin tareas: las elige del catálogo al entrar
+    // (ver CatalogPicker). Antes se copiaba aquí la lista de Zaira y Jef.
+    if (!data || data.length === 0) return []
+    const tasks: TaskDef[] = data.map(fromDbTask)
     // La persona fija de cada tarea se guarda aparte, en app_config, para no
     // tener que cambiar el esquema de la tabla tasks.
     const fixed = await supabase.from('app_config').select('value').eq('household_id', hid()).eq('key', 'task_fixed_people').maybeSingle()
     if (fixed.error) throw fixed.error
     let map = fixed.data?.value as Record<string, PersonId> | undefined
-    if (!map || Object.keys(map).length === 0) {
+    // Las fijas de serie (la cama para Jef, el baño para Zaira) solo tienen
+    // sentido con la lista original de su casa.
+    if (!map && tasks.some((t) => SEED_TASKS.some((s) => s.id === t.id))) {
       map = defaultFixedPeople(tasks)
       await supabase.from('app_config').upsert({ household_id: hid(), key: 'task_fixed_people', value: map }, { onConflict: 'household_id,key' })
     }
-    return tasks.map((t) => (map![t.id] ? { ...t, fixedPerson: map![t.id] } : { ...t, fixedPerson: undefined }))
+    const fixedMap = map ?? {}
+    return tasks.map((t) => (fixedMap[t.id] ? { ...t, fixedPerson: fixedMap[t.id] } : { ...t, fixedPerson: undefined }))
   }
   async saveTasks(tasks: TaskDef[]) {
     const { error } = await supabase.from('tasks').upsert(tasks.map((t) => ({ ...toDbTask(t), household_id: hid() })), { onConflict: 'household_id,id' })

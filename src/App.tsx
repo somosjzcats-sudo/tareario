@@ -18,11 +18,47 @@ import SettingsView from './components/SettingsView'
 import { useProfile } from './context/ProfileContext'
 import { useData } from './context/DataContext'
 import { useAuth } from './context/AuthContext'
+import { inviteFromUrl } from './lib/households'
+import { personInfo } from './lib/members'
+import CatalogPicker from './components/CatalogPicker'
 
 const MEETING_EXTRA_STEPS: MeetingStep[] = [
   { id: 'menu', name: 'Menú', emoji: '🍽️', minutes: 8, render: (m) => <MenuMeetingStep from={m.planStart} to={m.planEnd} /> },
   { id: 'premios', name: 'Premios', emoji: '🎁', minutes: 3, render: () => <PremiosMeetingStep /> },
 ]
+
+function JoinWithCode() {
+  const { joinWithCode } = useAuth()
+  const [code, setCode] = useState(inviteFromUrl() ?? '')
+  const [name, setName] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (!code.trim()) return
+        setBusy(true)
+        setErr(null)
+        try {
+          await joinWithCode(code, name)
+        } catch (ex) {
+          setErr(ex instanceof Error ? ex.message : 'No se pudo usar el código')
+        } finally {
+          setBusy(false)
+        }
+      }}
+      className="w-full max-w-xs space-y-2 text-left"
+    >
+      <input value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="Código de invitación" aria-label="Código de invitación" className="w-full rounded-lg px-3 py-2.5 text-sm tracking-widest font-semibold" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }} />
+      <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Tu nombre" aria-label="Tu nombre" className="w-full rounded-lg px-3 py-2.5 text-sm" style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }} />
+      {err && <p className="text-xs" style={{ color: 'var(--color-danger)' }}>{err}</p>}
+      <button type="submit" disabled={busy || !code.trim()} className="w-full rounded-xl py-2.5 text-sm font-semibold disabled:opacity-60" style={{ background: 'var(--color-accent)', color: 'var(--color-on-accent)' }}>
+        {busy ? 'Entrando…' : 'Unirme al hogar'}
+      </button>
+    </form>
+  )
+}
 
 function Spinner() {
   return (
@@ -34,7 +70,8 @@ function Spinner() {
 
 export default function App() {
   const { me } = useProfile()
-  const { error } = useData()
+  const { error, loading: dataLoading, tasks } = useData()
+  const [skipCatalog, setSkipCatalog] = useState(false)
   const { requiresLogin, loading: authLoading, session, authPerson, signOut, household, householdError } = useAuth()
   const [tab, setTab] = useState<Tab>('hoy')
   const [cocinaSub, setCocinaSub] = useState<CocinaSub>('menu')
@@ -51,9 +88,10 @@ export default function App() {
             {householdError
               ? householdError
               : !household
-                ? 'Has iniciado sesión, pero tu cuenta no es miembro de ningún hogar. Pide a quien administra tu hogar que te añada.'
+                ? 'Has iniciado sesión, pero tu cuenta no es miembro de ningún hogar. Si te han pasado un código de invitación, escríbelo aquí.'
                 : 'Tu cuenta ha iniciado sesión pero no tiene asignado a quién pertenece (qué miembro del hogar es). Pide a quien configuró Supabase que lo revise.'}
           </p>
+          {!householdError && !household && <JoinWithCode />}
           <p className="text-xs text-[color:var(--color-text-dim)] max-w-sm">
             Si ya lo has arreglado en Supabase, cierra sesión y vuelve a entrar.
           </p>
@@ -69,6 +107,29 @@ export default function App() {
     }
   } else if (!me) {
     return <ProfilePicker />
+  }
+
+  // Hogar recién creado: lo primero es elegir sus tareas del catálogo.
+  if (requiresLogin && household && !dataLoading && !error && tasks.length === 0 && !skipCatalog && tab !== 'ajustes') {
+    const isAdmin = !!me && personInfo(me).role === 'admin'
+    return (
+      <div className="min-h-screen safe-top px-4 md:px-8 pt-6 md:pt-10 pb-32 max-w-md md:max-w-5xl mx-auto">
+        <h1 className="text-2xl font-bold mb-1" style={{ fontFamily: 'var(--font-heading)' }}>
+          ¡Bienvenidos a {household.emoji} {household.name}!
+        </h1>
+        {isAdmin ? (
+          <>
+            <p className="text-sm text-[color:var(--color-text-dim)] mb-4">Vamos a elegir las tareas de casa. La app las repartirá sola entre todos.</p>
+            <CatalogPicker welcome />
+            <button onClick={() => { setSkipCatalog(true); setTab('ajustes') }} className="mt-4 text-sm underline text-[color:var(--color-text-dim)]">
+              Prefiero crearlas yo desde cero
+            </button>
+          </>
+        ) : (
+          <p className="text-sm text-[color:var(--color-text-dim)]">Quien administra vuestro hogar está eligiendo las tareas. En cuanto estén, las verás aquí. 🧹</p>
+        )}
+      </div>
+    )
   }
 
   return (
