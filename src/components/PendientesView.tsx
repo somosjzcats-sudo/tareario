@@ -1,6 +1,7 @@
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { useMemo, useState } from 'react'
+import { DEFAULT_ONEOFF_STARS } from '../lib/stars'
 import { useHome } from '../context/HomeContext'
 import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
 import { todayStr } from '../context/DataContext'
@@ -201,7 +202,7 @@ export function OneOffRow({ item, selected, onClick }: { item: OneOff; selected?
       <span className="flex-1 min-w-0">
         <span className={`block text-sm font-medium ${item.status === 'done' ? 'line-through text-[color:var(--color-text-dim)]' : ''}`}>{item.title}</span>
         <span className="block text-[11px] text-[color:var(--color-text-dim)] truncate">
-          {STATUS_INFO[item.status].emoji} {STATUS_INFO[item.status].label}
+          {STATUS_INFO[item.status].emoji} {STATUS_INFO[item.status].label} · ⭐ {item.stars ?? DEFAULT_ONEOFF_STARS}
           {linked ? ` · 📅 ${linked.title}` : ''}
           {lastNote ? ` · «${lastNote.text}»` : ''}
         </span>
@@ -233,9 +234,10 @@ export function NewOneOffForm({
   /** Si viene, la puntual queda ligada a ese evento (y no se pregunta). */
   activityId?: string
   onCancel: () => void
-  onCreate: (data: { title: string; assignedTo: Who; dueDate: string | null; activityId: string | null }) => Promise<void>
+  onCreate: (data: { title: string; assignedTo: Who; dueDate: string | null; activityId: string | null; stars: number }) => Promise<void>
 }) {
   const [title, setTitle] = useState('')
+  const [stars, setStars] = useState(DEFAULT_ONEOFF_STARS)
   const [assignedTo, setAssignedTo] = useState<Who>(defaultPerson)
   const [dueDate, setDueDate] = useState(defaultDueDate)
   const [activityId, setActivityId] = useState(fixedActivityId ?? '')
@@ -250,7 +252,7 @@ export function NewOneOffForm({
     }
     setSaving(true)
     try {
-      await onCreate({ title: title.trim(), assignedTo, dueDate: dueDate || null, activityId: activityId || null })
+      await onCreate({ title: title.trim(), assignedTo, dueDate: dueDate || null, activityId: activityId || null, stars })
       setTitle('')
       setSaving(false)
     } catch (ex) {
@@ -273,8 +275,16 @@ export function NewOneOffForm({
         Fecha objetivo (opcional)
         <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle} />
       </label>
+      <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1">
+        Estrellas al terminarla
+        <select value={stars} onChange={(e) => setStars(Number(e.target.value))} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle}>
+          {[1, 2, 3, 5, 8].map((n) => (
+            <option key={n} value={n}>{'⭐'.repeat(Math.min(n, 3))} {n}</option>
+          ))}
+        </select>
+      </label>
       {!fixedActivityId && (
-        <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1 md:col-span-3">
+        <label className="text-xs text-[color:var(--color-text-dim)] flex flex-col gap-1 md:col-span-2">
           Para preparar un evento (opcional)
           <ActivitySelect value={activityId} onChange={setActivityId} />
         </label>

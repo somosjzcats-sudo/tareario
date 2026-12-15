@@ -1,4 +1,4 @@
-import { supabase, supabaseConfigured } from './supabase'
+import { PAGE_SIZE, supabase, supabaseConfigured } from './supabase'
 
 /**
  * Almacén genérico para las secciones nuevas (puntuales, hábitos, recetas…).
@@ -53,9 +53,21 @@ function supabaseCollection<T extends { id: string }>(kind: string): Collection<
   const prefix = `${kind}:`
   return {
     async list() {
-      const { data, error } = await supabase.from('app_config').select('key, value').like('key', `${prefix}%`)
-      if (error) throw error
-      return (data ?? []).map((r) => r.value as T)
+      // Por páginas: Supabase devuelve como mucho 1000 filas por consulta.
+      const items: T[] = []
+      for (let from = 0; ; ) {
+        const { data, error } = await supabase
+          .from('app_config')
+          .select('key, value')
+          .like('key', `${prefix}%`)
+          .order('key', { ascending: true })
+          .range(from, from + PAGE_SIZE - 1)
+        if (error) throw error
+        if (!data || data.length === 0) break
+        items.push(...data.map((r) => r.value as T))
+        from += data.length
+      }
+      return items
     },
     async put(item) {
       const { error } = await supabase.from('app_config').upsert({ key: prefix + item.id, value: item })

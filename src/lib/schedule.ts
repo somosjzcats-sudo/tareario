@@ -12,7 +12,7 @@ import {
 } from 'date-fns'
 import type { Occurrence, PersonId, TaskDef } from './types'
 import { hashString } from './hash'
-import { isDateInVacation, isVacationTolerant, type VacationRange } from './availability'
+import { isDateInVacation, type VacationRange } from './availability'
 
 const EPOCH = new Date(2020, 0, 1)
 const PEOPLE: PersonId[] = ['zaira', 'jef']
@@ -132,9 +132,8 @@ interface BuildOptions {
   start: Date
   end: Date
   existingKeys: Set<string> // `${taskId}_${date}` ya presentes, no se duplican
-  /** Periodos de vacaciones conocidos. Las tareas "no tolerantes" (semanales
-   * 1x/semana y mensuales) nunca se colocan dentro de uno: se corren al
-   * primer día libre después de que acaben. */
+  /** Periodos de vacaciones conocidos: dentro no se coloca ninguna tarea
+   * (ver addPlacement). */
   vacations?: VacationRange[]
 }
 
@@ -149,17 +148,36 @@ function buildPlacements(tasks: TaskDef[], opts: BuildOptions): Placement[] {
   function addPlacement(task: TaskDef, date: Date) {
     let d = date
     let dateStr = format(d, 'yyyy-MM-dd')
-    // Las tareas "no tolerantes" a vacaciones (semanales 1x/semana y
-    // mensuales) nunca se plantan dentro de un periodo de vacaciones: se
-    // correrían al primer día libre después de que terminen, para no
-    // perderse esa ocurrencia durante meses.
-    if (opts.vacations && opts.vacations.length > 0 && !isVacationTolerant(task)) {
-      let guard = 0
-      while (isDateInVacation(dateStr, opts.vacations) && guard < 90) {
-        const v = opts.vacations.find((v) => dateStr >= v.start && dateStr <= v.end)!
-        d = addDays(new Date(v.end + 'T00:00:00'), 1)
+    // Vacaciones: esos días no hay tareas de casa para nadie.
+    //  - Diarias: ese día no se genera.
+    //  - Semanales: se busca otro día libre de la misma semana (lunes a
+    //    domingo), primero hacia delante; si no hay, esa semana no toca.
+    //  - Mensuales: se corren al primer día libre después, para no perderlas
+    //    durante meses.
+    if (opts.vacations && opts.vacations.length > 0 && isDateInVacation(dateStr, opts.vacations)) {
+      if (task.frequency === 'daily') return
+      if (task.frequency === 'weekly') {
+        const monday = mondayOf(d)
+        const candidates: Date[] = []
+        // Primero los días que quedan de la semana; si no hay, los de antes
+        // (pero nunca antes de lo que se está generando, p. ej. de hoy).
+        for (let i = 1; i < 7; i++) candidates.push(addDays(d, i))
+        for (let i = 1; i < 7; i++) candidates.push(addDays(d, -i))
+        const free = candidates.find((c) => {
+          const cs = format(c, 'yyyy-MM-dd')
+          return mondayOf(c).getTime() === monday.getTime() && c >= opts.start && !isDateInVacation(cs, opts.vacations!) && !seen.has(`${task.id}_${cs}`) && !opts.existingKeys.has(`${task.id}_${cs}`)
+        })
+        if (!free) return
+        d = free
         dateStr = format(d, 'yyyy-MM-dd')
-        guard++
+      } else {
+        let guard = 0
+        while (isDateInVacation(dateStr, opts.vacations) && guard < 90) {
+          const v = opts.vacations.find((v) => dateStr >= v.start && dateStr <= v.end)!
+          d = addDays(new Date(v.end + 'T00:00:00'), 1)
+          dateStr = format(d, 'yyyy-MM-dd')
+          guard++
+        }
       }
     }
     if (d < opts.start || d > opts.end) return

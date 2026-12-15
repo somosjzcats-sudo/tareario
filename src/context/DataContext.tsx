@@ -12,7 +12,8 @@ import {
   type OccurrenceWindow,
   type VacationRange,
 } from '../lib/availability'
-import { computeStats, computeWeeklyTargetShare, pointsForOccurrence, type WeeklyTargetInfo } from '../lib/gamification'
+import { computeWeeklyTargetShare, type WeeklyTargetInfo } from '../lib/gamification'
+import { starsForOccurrence } from '../lib/stars'
 import { generateOccurrences } from '../lib/schedule'
 import { store } from '../lib/store'
 import { supabaseConfigured } from '../lib/supabase'
@@ -26,6 +27,27 @@ const WINDOW_FWD_DAYS = 42
  * nada que repartir, porque la app todavía no existía para nosotros. */
 const APP_ORIGIN_DATE = '2026-09-19'
 const APP_ORIGIN_DATE_OBJ = new Date(`${APP_ORIGIN_DATE}T00:00:00`)
+
+/** Ids de las ocurrencias pendientes que sobran porque ya hay otra de la
+ * misma tarea el mismo día. Se conserva primero la hecha, luego la perdida y,
+ * entre pendientes, la creada antes. */
+function duplicatePendingIds(occs: Occurrence[]): string[] {
+  const rank = (o: Occurrence) => (o.status === 'done' ? 0 : o.status === 'missed' ? 1 : 2)
+  const groups = new Map<string, Occurrence[]>()
+  for (const o of occs) {
+    const key = `${o.taskId}_${o.date}`
+    const g = groups.get(key)
+    if (g) g.push(o)
+    else groups.set(key, [o])
+  }
+  const out: string[] = []
+  for (const g of groups.values()) {
+    if (g.length < 2) continue
+    const sorted = [...g].sort((a, b) => rank(a) - rank(b) || (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0))
+    for (const o of sorted.slice(1)) if (o.status === 'pending') out.push(o.id)
+  }
+  return out
+}
 
 function todayStr() {
   return format(new Date(), 'yyyy-MM-dd')
@@ -90,10 +112,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [occurrences, statsStartDate],
   )
 
-  const weeklyTarget = useMemo(
-    () => computeWeeklyTargetShare(statsOccurrences, tasksById, todayStr()),
-    [statsOccurrences, tasksById],
-  )
+  const weeklyTarget = useMemo(() => computeWeeklyTargetShare(), [])
 
   // Disponibilidad (ventana de holgura) de cada ocurrencia, calculada una
   // vez para toda la lista y consumida tanto por completeOccurrence como por
@@ -118,7 +137,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
       currentTasks: TaskDef[],
       currentOccs: Occurrence[],
       currentVacations: VacationRange[],
-      currentStatsStartDate: string | null,
+      _currentStatsStartDate: string | null,
     ) => {
       const now = new Date()
       const tasksByIdLocal = new Map(currentTasks.map((t) => [t.id, t]))
@@ -135,38 +154,62 @@ export function DataProvider({ children }: { children: ReactNode }) {
         currentOccs = currentOccs.filter((o) => o.date >= APP_ORIGIN_DATE)
       }
 
-      // 1. Recolocar las pendientes "no tolerantes" a vacaciones (las
-      //    mensuales, sea cual sea su intervalo) que hayan quedado dentro de
-      //    un periodo de vacaciones: nunca se dejan ahí paradas sin más,
-      //    porque se perderían durante meses. Se corren al primer día libre
-      //    después de que acaben. Las diarias y semanales sí se pueden dejar
-      //    (como mucho se pierde esa ocurrencia y punto).
+      // 0b. Quitar duplicados (misma tarea, mismo día). No deberían existir,
+      //     pero mientras la app solo leía las primeras 1000 ocurrencias de
+      //     Supabase pudo volver a crear alguna que ya estaba (p. ej. una que
+      //     se había corrido de fecha). Nunca se borra una hecha o perdida:
+      //     solo sobran las pendientes repetidas, y si todas están
+      //     pendientes se queda la más antigua.
+      const dupIds = duplicatePendingIds(currentOccs)
+      if (dupIds.length > 0) {
+        await store.deleteOccurrences(dupIds)
+        const dupSet = new Set(dupIds)
+        currentOccs = currentOccs.filter((o) => !dupSet.has(o.id))
+      }
+
+      // 1. Vacaciones: esos días no hay tareas de casa para nadie.
+      //    - Las diarias y semanales pendientes o perdidas que caen dentro se
+      //      quitan (no penalizan). Las semanales las vuelve a colocar el
+      //      generador en otro día libre de esa semana, si lo hay.
+      //    - Las mensuales pendientes se corren al primer día libre después,
+      //      para no perderlas durante meses.
+      //    Lo que ya se hizo se respeta siempre.
       if (currentVacations.length > 0) {
+        const dropIds: string[] = []
         for (const o of currentOccs) {
-          if (o.status !== 'pending') continue
-          const task = tasksByIdLocal.get(o.taskId)
-          if (!task || isVacationTolerant(task)) continue
+          if (o.status === 'done') continue
           if (!isDateInVacation(o.date, currentVacations)) continue
+          const task = tasksByIdLocal.get(o.taskId)
+          if (!task) continue
+          if (isVacationTolerant(task)) {
+            dropIds.push(o.id)
+            continue
+          }
+          if (o.status !== 'pending') continue
           const newDate = nextFreeDateAfterVacation(o.date, o.taskId, currentOccs, currentVacations)
           if (newDate !== o.date) {
             await store.updateOccurrence(o.id, { date: newDate })
             o.date = newDate
           }
         }
+        if (dropIds.length > 0) {
+          await store.deleteOccurrences(dropIds)
+          const dropSet = new Set(dropIds)
+          currentOccs = currentOccs.filter((o) => !dropSet.has(o.id))
+        }
       }
 
       // 2. Marcar como perdidas las pendientes cuya ventana de disponibilidad
       //    ya ha caducado (diarias: a las 10:00 del día siguiente; semanales/
       //    mensuales: según su holgura respecto a la ocurrencia vecina).
-      //    Las diarias/semanales que caen en un periodo de vacaciones nunca
-      //    caducan (las mensuales ya se han recolocado fuera en el paso 1).
+      //    Nada de lo que cae en vacaciones caduca.
       const dateIndex = buildDateIndex(currentOccs)
       const toMiss: Occurrence[] = []
       for (const o of currentOccs) {
         if (o.status !== 'pending') continue
         const task = tasksByIdLocal.get(o.taskId)
         if (!task) continue
-        if (isDateInVacation(o.date, currentVacations) && isVacationTolerant(task)) continue
+        if (isDateInVacation(o.date, currentVacations)) continue
         const neighbors = neighborDatesFromIndex(dateIndex, o.taskId, o.date)
         const window = computeOccurrenceWindow(task, o.date, neighbors)
         if (now >= window.expiresAt) toMiss.push(o)
@@ -183,7 +226,6 @@ export function DataProvider({ children }: { children: ReactNode }) {
       //    protege `existingKeys`; lo de hoy en sí nunca se borra, ver
       //    `regenerateFuture`). Como suelo absoluto, tampoco antes del origen
       //    de la app (19/09), aunque en la práctica "hoy" ya lo cubre siempre.
-      const today = todayStr()
       const start = new Date(Math.max(startOfDay(new Date()).getTime(), APP_ORIGIN_DATE_OBJ.getTime()))
       const end = addDays(new Date(), WINDOW_FWD_DAYS)
       // Importante: la clave "ya cubierta" se construye con taskId+FECHA
@@ -204,14 +246,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
         minutes: tasksByIdLocal.get(o.taskId)?.minutes ?? 0,
       }))
 
-      // Objetivo de reparto semanal (50/50 salvo penalización por semanas
-      // flojas seguidas) para que el balance se juzgue por minutos/semana y no
-      // día a día. Si hay un reinicio de estadísticas, el historial de antes
-      // no debe seguir penalizando/beneficiando el reparto.
-      const occsForShare = currentStatsStartDate
-        ? currentOccs.filter((o) => o.date >= currentStatsStartDate)
-        : currentOccs
-      const { share: targetShare } = computeWeeklyTargetShare(occsForShare, tasksByIdLocal, today)
+      // Objetivo de reparto semanal: 50/50 por minutos/semana (ya no se
+      // castiga a nadie con más carga por una semana floja).
+      const { share: targetShare } = computeWeeklyTargetShare()
 
       const draft = generateOccurrences(currentTasks, {
         start,
@@ -330,8 +367,8 @@ export function DataProvider({ children }: { children: ReactNode }) {
         throw new Error(`Esta tarea ya caducó: el plazo terminaba el ${avail.window.latestDate}.`)
       }
 
-      const stats = computeStats(statsOccurrences, tasksById, occ.assignedTo, todayStr())
-      const points = pointsForOccurrence(task.minutes, occ.date, stats.currentStreak)
+      // Las estrellas de la tarea se guardan también en `points`.
+      const points = starsForOccurrence(task, { assignedTo: occ.assignedTo, completedBy: by })
       const patch = { status: 'done' as const, completedBy: by, completedAt: new Date().toISOString(), points }
       await store.updateOccurrence(id, patch)
       setOccurrences((prev) => prev.map((o) => (o.id === id ? { ...o, ...patch } : o)))
@@ -353,7 +390,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
         }
       }
     },
-    [occurrences, statsOccurrences, tasksById, availabilityById],
+    [occurrences, tasksById, availabilityById],
   )
 
   const uncompleteOccurrence = useCallback(async (id: string) => {
@@ -413,57 +450,17 @@ export function DataProvider({ children }: { children: ReactNode }) {
     [regenerateFuture],
   )
 
+  // Al añadir o quitar unas vacaciones se repasa todo: esos días se quedan
+  // sin tareas (y lo que ya se había dado por perdido deja de contar), y al
+  // quitarlas se vuelven a repartir los días que quedan libres.
   const addVacation = useCallback(
     async (v: VacationRange) => {
       const next = [...vacations, v].sort((a, b) => (a.start < b.start ? -1 : 1))
       await store.saveVacations(next)
       setVacations(next)
-
-      // Las diarias/semanales que ya se habían dado por perdidas dentro de
-      // este rango se devuelven a pendientes: no penalizan durante el viaje.
-      // Las mensuales no se "resucitan" así sin más (si ya se perdieron es
-      // que se perdieron); en su lugar, si siguen pendientes, se recolocan.
-      const toRevert = occurrences.filter((o) => {
-        if (o.status !== 'missed' || !isDateInVacation(o.date, next)) return false
-        const task = tasksById.get(o.taskId)
-        return task ? isVacationTolerant(task) : false
-      })
-      for (const o of toRevert) {
-        await store.updateOccurrence(o.id, { status: 'pending' })
-      }
-
-      // Las mensuales (nunca tolerantes) que sigan pendientes y hayan
-      // quedado dentro de este nuevo rango se recolocan ya mismo, al primer
-      // día libre después de que acaben las vacaciones, para no perder esa
-      // ocurrencia durante meses.
-      const toReschedule = occurrences.filter((o) => {
-        if (o.status !== 'pending' || !isDateInVacation(o.date, next)) return false
-        const task = tasksById.get(o.taskId)
-        return task ? !isVacationTolerant(task) : false
-      })
-      const rescheduled = new Map<string, string>()
-      let working = occurrences
-      for (const o of toReschedule) {
-        const newDate = nextFreeDateAfterVacation(o.date, o.taskId, working, next)
-        if (newDate !== o.date) {
-          await store.updateOccurrence(o.id, { date: newDate })
-          rescheduled.set(o.id, newDate)
-          working = working.map((x) => (x.id === o.id ? { ...x, date: newDate } : x))
-        }
-      }
-
-      if (toRevert.length > 0 || rescheduled.size > 0) {
-        const revertIds = new Set(toRevert.map((o) => o.id))
-        setOccurrences((prev) =>
-          prev.map((o) => {
-            if (revertIds.has(o.id)) return { ...o, status: 'pending' as const }
-            const newDate = rescheduled.get(o.id)
-            return newDate ? { ...o, date: newDate } : o
-          }),
-        )
-      }
+      await refresh()
     },
-    [vacations, occurrences, tasksById],
+    [vacations, refresh],
   )
 
   const removeVacation = useCallback(
@@ -471,8 +468,9 @@ export function DataProvider({ children }: { children: ReactNode }) {
       const next = vacations.filter((v) => v.id !== id)
       await store.saveVacations(next)
       setVacations(next)
+      await refresh()
     },
-    [vacations],
+    [vacations, refresh],
   )
 
   const resetStatsFrom = useCallback(async (date?: string) => {

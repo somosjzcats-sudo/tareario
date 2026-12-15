@@ -1,9 +1,10 @@
 import type { Tab } from './NavBar'
 
 const ITEMS: { id: Tab; emoji: string; label: string; sub: string }[] = [
+  { id: 'premios', emoji: '🎁', label: 'Premios', sub: 'Tu monedero, la tienda, el tarro y los cofres' },
   { id: 'reunion', emoji: '☕', label: 'Reunión', sub: 'La reunión del miércoles y su historial' },
   { id: 'habitos', emoji: '🌱', label: 'Hábitos', sub: 'Crear y revisar vuestros hábitos' },
-  { id: 'stats', emoji: '📊', label: 'Estadísticas', sub: 'Puntos, rachas e insignias' },
+  { id: 'stats', emoji: '📊', label: 'Estadísticas', sub: 'Cumplimiento, rachas y reparto' },
   { id: 'ajustes', emoji: '⚙️', label: 'Ajustes', sub: 'Tareas, vacaciones y cuenta' },
 ]
 
