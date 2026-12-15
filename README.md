@@ -2,8 +2,8 @@
 
 App web adaptable (funciona bien en móvil y en PC) para repartir las tareas
 del hogar entre dos personas (Zaira y Jef), marcarlas como hechas, cambiar de
-responsable cuando haga falta, y ver estadísticas y gamificación (puntos,
-rachas, insignias, penalizaciones) de cómo va cada uno.
+responsable cuando haga falta, ganar estrellas ⭐ que se canjean por premios
+y llenar juntos un tarro común, y ver estadísticas de cómo va cada uno.
 
 - En **móvil**: navegación por pestañas abajo, pensada para marcar tareas
   como hechas rápido durante el día.
@@ -39,17 +39,31 @@ rachas, insignias, penalizaciones) de cómo va cada uno.
   - El reparto futuro **se recalcula solo** en cuanto añades, editas o
     borras una tarea — ya no hace falta pulsar un botón (aunque sigue
     existiendo "Forzar regeneración ahora" en Ajustes por si acaso).
-- **Gamificación** (`src/lib/gamification.ts`):
-  - Puntos por tarea completada (más si la racha de días seguidos es larga,
-    más si es fin de semana), penalización en puntos por tarea no marcada a
-    tiempo, e insignias (🔥 racha, 🏅 semana perfecta, 👑 imparable, ✅ de
-    fiar, 💎 sin fallos) — todo esto es **solo informativo/visual**.
-  - Penalización que **sí afecta al reparto**: si una persona completa menos
-    del 75% de sus tareas a tiempo durante una semana ("semana floja"), y
-    esto se repite varias semanas seguidas, esa persona recibe algo **más**
-    de carga (no menos) en la(s) semana(s) siguiente(s), hasta un máximo de
-    62/38, y vuelve a 50/50 en cuanto recupera el ritmo. Se explica de forma
-    transparente en **Stats** cuando está activo.
+- **Estrellas y premios** (`src/lib/stars.ts`, pantalla **Premios**):
+  gamificación solo positiva, sin castigos.
+  - Cada tarea hecha da estrellas según su tamaño: rápida (hasta 10 min)
+    1 ⭐, media (hasta 30 min) 2 ⭐, grande 3 ⭐. Hacer una tarea que era del
+    otro suma +1 ⭐ de «gracias». Cada hábito marcado da 1 ⭐ y cada
+    puntual terminada las estrellas que se le pusieron al crearla (3 por
+    defecto). Una tarea perdida no quita nada.
+  - Las estrellas se gastan en la **tienda de premios**, que cada hogar
+    llena con los suyos (hay ideas sugeridas). Lo canjeado queda «por
+    disfrutar» hasta que se marca como disfrutado.
+  - Todo lo que ganáis los dos llena el **tarro de casa**, una meta común
+    (p. ej. 300 ⭐ = cena en el japonés). Al llenarse, se celebra y se elige
+    otra.
+  - **Racha**: días seguidos con todas tus tareas hechas. Un día malo por
+    semana lo salva el comodín 🧊, y los días de vacaciones la dejan en
+    pausa. Cada 7 días de racha y cada 25 tareas hechas ganas un **cofre
+    sorpresa** (estrellas extra o un premio pequeño gratis).
+  - Lo ganado se calcula a partir del historial desde el día de estreno;
+    solo se guardan aparte los premios, los canjes, los cofres y el tarro
+    (en `app_config`, como el resto de secciones nuevas: no hace falta SQL).
+  - El reparto se queda siempre en 50/50 por minutos a la semana: ya no hay
+    ajuste por «semana floja».
+- **Vacaciones** (Ajustes): esos días no hay tareas de casa para nadie. Las
+  semanales se mueven a otro día libre de la semana y las mensuales al
+  primer día libre después; nada de esos días cuenta como perdido.
 - **Login real** (Supabase Auth): cada persona tiene su propia cuenta
   (email + contraseña) en vez de simplemente "tocar quién eres" — necesario
   en cuanto configuráis Supabase, ver más abajo.
@@ -136,9 +150,10 @@ las mismas dos variables de entorno en su panel.
   (útil si os intercambiáis un turno).
 - **Semana**: calendario semanal desplegable, día a día, con el reparto de
   minutos de cada uno.
-- **Stats**: puntos, racha actual, % de tareas completadas, insignias,
-  minutos asignados esta semana a cada uno (y si el reparto está ajustado
-  por una penalización, se explica ahí mismo), y la evolución de minutos
+- **Premios** (en Más, o tocando tus ⭐ en Hoy): monedero, tienda, tarro
+  común, cofres y lo que queda por disfrutar.
+- **Stats**: estrellas, racha, % de tareas completadas, insignias,
+  minutos asignados esta semana a cada uno y la evolución de minutos
   completados de los últimos 14 días.
 - **Ajustes**: aquí gestionáis el catálogo completo — **+ Nueva tarea** para
   añadir una tarea (sala, título, detalle, frecuencia, veces por periodo,
@@ -154,7 +169,8 @@ src/
   data/tasks.ts        catálogo de tareas (semilla inicial)
   lib/types.ts          tipos
   lib/schedule.ts        algoritmo de reparto/generación de ocurrencias
-  lib/gamification.ts    puntos, rachas, insignias, objetivo semanal y penalización
+  lib/stars.ts           estrellas, tienda, tarro, rachas con comodín y cofres
+  lib/gamification.ts    estadísticas: cumplimiento, rachas, insignias, tareas perdidas
   lib/store.ts            acceso a datos (Supabase o localStorage)
   context/               estado global (login, perfil activo, datos)
   components/             pantallas y piezas de UI

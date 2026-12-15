@@ -12,6 +12,8 @@ import MasView from './components/MasView'
 import CompraView, { MenuMeetingStep, type CocinaSub } from './components/CompraView'
 import type { MeetingStep } from './components/ReunionView'
 import StatsView from './components/StatsView'
+import PremiosView, { PremiosMeetingStep } from './components/PremiosView'
+import Celebrate from './components/Celebrate'
 import SettingsView from './components/SettingsView'
 import { useProfile } from './context/ProfileContext'
 import { useData } from './context/DataContext'
@@ -19,6 +21,7 @@ import { useAuth } from './context/AuthContext'
 
 const MEETING_EXTRA_STEPS: MeetingStep[] = [
   { id: 'menu', name: 'Menú', emoji: '🍽️', minutes: 8, render: (m) => <MenuMeetingStep from={m.planStart} to={m.planEnd} /> },
+  { id: 'premios', name: 'Premios', emoji: '🎁', minutes: 3, render: () => <PremiosMeetingStep /> },
 ]
 
 function Spinner() {
@@ -84,9 +87,11 @@ export default function App() {
         {tab === 'habitos' && <HabitosView />}
         {tab === 'mas' && <MasView onGoTo={setTab} />}
         {tab === 'stats' && <StatsView />}
+        {tab === 'premios' && <PremiosView />}
         {tab === 'ajustes' && <SettingsView />}
       </div>
       <NavBar active={tab} onChange={setTab} />
+      <Celebrate />
     </div>
   )
 }

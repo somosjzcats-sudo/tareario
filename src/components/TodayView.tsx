@@ -11,6 +11,8 @@ import { OneOffDetail, OneOffRow } from './PendientesView'
 import { HabitsBar } from './Habits'
 import { ActivityItem } from './Activities'
 import { MealLine } from './Menu'
+import { useStars } from '../context/StarsContext'
+import { JarCard } from './PremiosView'
 
 export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}) {
   const { occurrences, tasksById, availabilityById, completeOccurrence, uncompleteOccurrence, reassignOccurrence, loading } = useData()
@@ -45,13 +47,44 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
   const partnerSummary = summary(theirs)
 
   const dateLabel = format(new Date(), "EEEE, d 'de' MMMM", { locale: es })
+  const { summaries, celebrate } = useStars()
+  const myStars = me ? summaries[me] : null
+
+  // Al marcar tu última tarea del día, ¡fiesta!
+  const completeMine = async (id: string, fallback: PersonId) => {
+    await completeOccurrence(id, me ?? fallback)
+    const left = mine.filter((o) => o.id !== id && o.status !== 'done').length
+    if (mine.length > 0 && left === 0) celebrate({ emoji: '🏆', title: '¡Día completado!', text: 'Todas tus tareas de hoy, hechas. +1 día de racha 🔥' })
+  }
 
   return (
     <div className="px-4 md:px-8 pt-4 md:pt-8 pb-24 md:pb-10 max-w-md md:max-w-4xl mx-auto">
-      <header className="mb-4">
-        <p className="text-xs text-[color:var(--color-text-dim)] first-letter:uppercase">{dateLabel}</p>
-        <h1 className="text-xl font-semibold">{me ? `¡Hola, ${PEOPLE_INFO[me].name}! ☀️` : 'Hoy ☀️'}</h1>
+      <header className="mb-4 flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs text-[color:var(--color-text-dim)] first-letter:uppercase">{dateLabel}</p>
+          <h1 className="text-xl font-semibold">{me ? `¡Hola, ${PEOPLE_INFO[me].name}! ☀️` : 'Hoy ☀️'}</h1>
+        </div>
+        {myStars && (
+          <button
+            onClick={() => onGoTo?.('premios')}
+            className="shrink-0 rounded-full px-3.5 py-2 text-base font-bold active:scale-95 transition"
+            style={{ background: 'var(--color-star)', color: '#3B2F3A', boxShadow: '0 3px 0 #D49E00' }}
+            aria-label={`Tienes ${myStars.balance} estrellas. Ir a Premios`}
+          >
+            ⭐ {myStars.balance}
+          </button>
+        )}
       </header>
+
+      {myStars && (
+        <div className="grid md:grid-cols-[2fr_1fr] gap-3 mb-5 md:max-w-2xl">
+          <JarCard compact onOpen={() => onGoTo?.('premios')} />
+          <button onClick={() => onGoTo?.('premios')} className="rounded-3xl p-3 text-left text-sm font-bold flex md:flex-col gap-2 justify-center" style={{ background: 'var(--color-star-soft)' }}>
+            <span className="px-3 py-1.5 rounded-full bg-white">🔥 {myStars.streak.current} {myStars.streak.current === 1 ? 'día' : 'días'} de racha</span>
+            <span className="px-3 py-1.5 rounded-full bg-white">{myStars.chestsAvailable > 0 ? `🎁 ${myStars.chestsAvailable} ${myStars.chestsAvailable === 1 ? 'cofre' : 'cofres'} por abrir` : myStars.streak.wildcardLeft ? '🧊 comodín listo' : `+${myStars.thisWeek} ⭐ esta semana`}</span>
+          </button>
+        </div>
+      )}
 
       {loading && <p className="text-sm text-[color:var(--color-text-dim)]">Cargando…</p>}
 
@@ -124,7 +157,7 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
                 occurrence={o}
                 task={t}
                 availability={availabilityById.get(o.id)}
-                onComplete={(id) => completeOccurrence(id, me ?? o.assignedTo)}
+                onComplete={(id) => completeMine(id, o.assignedTo)}
                 onUncomplete={uncompleteOccurrence}
                 onReassign={reassignOccurrence}
               />

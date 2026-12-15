@@ -1,23 +1,9 @@
 import type { Occurrence, PersonId, TaskDef } from './types'
-import { isWeekend, mondayOf, weekKeyOf } from './schedule'
-import { addWeeks, format } from 'date-fns'
+import { weekKeyOf } from './schedule'
 
-export const PENALTY_PER_MISSED = 5
-export const STREAK_BONUS_STEP = 7 // cada 7 días de racha, +1 punto extra por tarea
-export const WEEKEND_BONUS = 2 // puntos extra por completar algo en fin de semana (compensa el esfuerzo)
-
-// --- Objetivo semanal y penalización por semanas flojas ---
-export const BAD_WEEK_THRESHOLD = 0.75 // menos del 75% completado a tiempo = "semana floja"
-export const MAX_BAD_STREAK = 3 // a partir de aquí no se penaliza más
-export const SHIFT_PER_BAD_WEEK = 0.08 // 8 puntos porcentuales de carga extra por cada semana floja consecutiva
-export const MAX_SHIFT = 0.24 // tope de desvío (se aplica antes de dividir entre 2): con esto, el reparto llega como mucho a 62/38
-
-export function pointsForOccurrence(minutes: number, dateStr: string, currentStreak: number): number {
-  const base = Math.max(1, Math.round(minutes / 2))
-  const streakBonus = Math.floor(currentStreak / STREAK_BONUS_STEP)
-  const weekendBonus = isWeekend(dateStr) ? WEEKEND_BONUS : 0
-  return base + streakBonus + weekendBonus
-}
+// Los puntos antiguos (con resta por tarea perdida y más carga tras una
+// semana floja) se sustituyen por las estrellas ⭐ de stars.ts. Aquí quedan
+// las estadísticas informativas: cumplimiento, rachas y tareas perdidas.
 
 export interface PersonStats {
   person: PersonId
@@ -81,7 +67,7 @@ export function computeStats(
   const missed = mine.filter((o) => o.status === 'missed').length
   const pending = mine.filter((o) => o.status === 'pending').length
   const due = completed + missed
-  const totalPoints = mine.reduce((sum, o) => sum + (o.status === 'done' ? o.points : o.status === 'missed' ? -PENALTY_PER_MISSED : 0), 0)
+  const totalPoints = mine.reduce((sum, o) => sum + (o.status === 'done' ? o.points : 0), 0)
   const totalMinutes = mine
     .filter((o) => o.status === 'done')
     .reduce((sum, o) => sum + (tasksById.get(o.taskId)?.minutes ?? 0), 0)
@@ -158,29 +144,6 @@ export function currentWeekMinutes(occurrences: Occurrence[], tasksById: Map<str
   return { zaira, jef }
 }
 
-/** Cuenta cuántas semanas SEGUIDAS (terminadas, hacia atrás desde la semana
- * anterior a la actual) ha estado `person` por debajo de BAD_WEEK_THRESHOLD.
- * Una semana sin ninguna tarea vencida no cuenta ni rompe la racha (no hay
- * datos para juzgarla). */
-export function computeBadWeekStreak(occurrences: Occurrence[], tasksById: Map<string, TaskDef>, person: PersonId, todayStr: string): number {
-  const summaries = weeklySummaries(occurrences, tasksById, person)
-  let cursor = mondayOf(new Date(todayStr + 'T00:00:00'))
-  cursor = addWeeks(cursor, -1) // empezamos por la última semana ya terminada
-  let streak = 0
-  for (let i = 0; i < MAX_BAD_STREAK + 2; i++) {
-    const key = format(cursor, 'yyyy-MM-dd')
-    const s = summaries.get(key)
-    if (!s || s.completed + s.missed === 0) break // sin datos esa semana: paramos aquí
-    if (s.completionRate < BAD_WEEK_THRESHOLD) {
-      streak += 1
-      cursor = addWeeks(cursor, -1)
-    } else {
-      break
-    }
-  }
-  return Math.min(streak, MAX_BAD_STREAK)
-}
-
 // ---------------- Análisis de tareas perdidas ----------------
 
 export interface MissedBreakdown {
@@ -236,19 +199,8 @@ export interface WeeklyTargetInfo {
   biased: boolean
 }
 
-/** Reparto objetivo de minutos semanales entre las dos personas. Por
- * defecto 50/50; si alguien lleva semanas flojas seguidas, se desvía para
- * que asuma algo más de carga la semana siguiente, hasta recuperarse. */
-export function computeWeeklyTargetShare(occurrences: Occurrence[], tasksById: Map<string, TaskDef>, todayStr: string): WeeklyTargetInfo {
-  const zairaStreak = computeBadWeekStreak(occurrences, tasksById, 'zaira', todayStr)
-  const jefStreak = computeBadWeekStreak(occurrences, tasksById, 'jef', todayStr)
-  const shiftZaira = Math.min(zairaStreak * SHIFT_PER_BAD_WEEK, MAX_SHIFT)
-  const shiftJef = Math.min(jefStreak * SHIFT_PER_BAD_WEEK, MAX_SHIFT)
-  const net = shiftZaira - shiftJef // positivo => a Zaira le toca MÁS (iba floja)
-  const zairaShare = Math.min(0.75, Math.max(0.25, 0.5 + net / 2))
-  return {
-    share: { zaira: zairaShare, jef: 1 - zairaShare },
-    badStreak: { zaira: zairaStreak, jef: jefStreak },
-    biased: net !== 0,
-  }
+/** Reparto objetivo de minutos semanales entre las dos personas: 50/50.
+ * (Antes se desviaba tras semanas flojas; se quitó con las estrellas.) */
+export function computeWeeklyTargetShare(): WeeklyTargetInfo {
+  return { share: { zaira: 0.5, jef: 0.5 }, badStreak: { zaira: 0, jef: 0 }, biased: false }
 }

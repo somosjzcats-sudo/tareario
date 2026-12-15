@@ -71,6 +71,8 @@ export interface OneOff {
   dueDate: string | null // YYYY-MM-DD
   /** Evento de la agenda que prepara (un viaje, una comida especial…). */
   activityId?: string | null
+  /** Estrellas que da al terminarla (por defecto 3). */
+  stars?: number
   status: OneOffStatus
   notes: OneOffNote[]
   createdAt: string

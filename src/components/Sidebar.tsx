@@ -8,6 +8,7 @@ const TABS: { id: Tab; label: string; emoji: string }[] = [
   { id: 'semana', label: 'Semana', emoji: '🗓️' },
   { id: 'pendientes', label: 'Pendientes', emoji: '📌' },
   { id: 'compra', label: 'Cocina', emoji: '🍳' },
+  { id: 'premios', label: 'Premios', emoji: '🎁' },
   { id: 'reunion', label: 'Reunión', emoji: '☕' },
   { id: 'habitos', label: 'Hábitos', emoji: '🌱' },
   { id: 'stats', label: 'Estadísticas', emoji: '📊' },

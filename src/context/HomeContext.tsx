@@ -12,7 +12,7 @@ interface HomeCtx {
   oneOffs: OneOff[]
   oneOffsLoading: boolean
   oneOffsError: string | null
-  createOneOff: (data: { title: string; assignedTo: Who; dueDate: string | null; activityId?: string | null }) => Promise<OneOff>
+  createOneOff: (data: { title: string; assignedTo: Who; dueDate: string | null; activityId?: string | null; stars?: number }) => Promise<OneOff>
   updateOneOff: (item: OneOff) => Promise<void>
   setOneOffStatus: (item: OneOff, status: OneOffStatus) => Promise<void>
   addOneOffNote: (item: OneOff, author: PersonId, text: string) => Promise<void>
@@ -164,13 +164,14 @@ export function HomeProvider({ children }: { children: ReactNode }) {
   )
 
   const createOneOff = useCallback<HomeCtx['createOneOff']>(
-    async ({ title, assignedTo, dueDate, activityId = null }) => {
+    async ({ title, assignedTo, dueDate, activityId = null, stars }) => {
       const item: OneOff = {
         id: newId('p'),
         title,
         assignedTo,
         dueDate,
         activityId,
+        ...(stars ? { stars } : {}),
         status: 'pending',
         notes: [],
         createdAt: new Date().toISOString(),

@@ -3,6 +3,8 @@ import { ROOMS } from '../data/tasks'
 import { PEOPLE_INFO } from '../context/ProfileContext'
 import type { OccurrenceAvailability } from '../context/DataContext'
 import type { Occurrence, PersonId, TaskDef } from '../lib/types'
+import { starsForOccurrence } from '../lib/stars'
+import { useProfile } from '../context/ProfileContext'
 
 interface Props {
   occurrence: Occurrence
@@ -15,9 +17,16 @@ interface Props {
   availability?: OccurrenceAvailability
 }
 
+function taskStarsBase(task: TaskDef) {
+  return starsForOccurrence(task, { assignedTo: 'zaira', completedBy: 'zaira' })
+}
+
 export default function TaskCard({ occurrence, task, onComplete, onUncomplete, onReassign, availability }: Props) {
   const [swapping, setSwapping] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [flying, setFlying] = useState(0)
+  const { me } = useProfile()
+  const willEarn = starsForOccurrence(task, { assignedTo: occurrence.assignedTo, completedBy: me ?? occurrence.assignedTo })
   const room = ROOMS[task.room] ?? { name: task.room, emoji: '🏷️' }
   const person = PEOPLE_INFO[occurrence.assignedTo]
   const isDone = occurrence.status === 'done'
@@ -43,6 +52,7 @@ export default function TaskCard({ occurrence, task, onComplete, onUncomplete, o
     setErr(null)
     try {
       await onComplete(occurrence.id)
+      setFlying((n) => n + 1)
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'No se pudo marcar como hecha.')
     }
@@ -99,7 +109,17 @@ export default function TaskCard({ occurrence, task, onComplete, onUncomplete, o
             <span className="text-[11px]" style={{ color: 'var(--color-text-dim)' }}>hasta {availability.window.latestDate}</span>
           )}
           {isDone && occurrence.points > 0 && (
-            <span className="text-[11px] font-medium" style={{ color: 'var(--color-accent)' }}>+{occurrence.points} pts</span>
+            <span className="relative text-[11px] font-bold px-1.5 py-0.5 rounded-full" style={{ background: 'var(--color-star-soft)' }}>
+              +{occurrence.points} ⭐
+              {flying > 0 && (
+                <span key={flying} className="star-fly absolute left-1/2 -top-1 text-base pointer-events-none" aria-hidden="true">⭐</span>
+              )}
+            </span>
+          )}
+          {!isDone && !isMissed && (
+            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'var(--color-star-soft)' }} title={willEarn > taskStarsBase(task) ? 'Incluye +1 ⭐ de «gracias» por hacer una tarea del otro' : undefined}>
+              {willEarn} ⭐
+            </span>
           )}
         </div>
         {err && <p className="text-[11px] mt-1" style={{ color: 'var(--color-danger)' }}>⚠️ {err}</p>}

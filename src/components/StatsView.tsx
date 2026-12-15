@@ -5,12 +5,14 @@ import { Bar, BarChart, CartesianGrid, Cell, Line, LineChart, ResponsiveContaine
 import { useData, todayStr } from '../context/DataContext'
 import { badgesFor, computeMissedBreakdown, computeStats, currentWeekMinutes, recentMissed } from '../lib/gamification'
 import { PEOPLE_INFO } from '../context/ProfileContext'
+import { useStars } from '../context/StarsContext'
 import type { PersonId } from '../lib/types'
 
 const PEOPLE: PersonId[] = ['zaira', 'jef']
 
 export default function StatsView() {
-  const { statsOccurrences, statsStartDate, tasksById, weeklyTarget, resetStatsFrom, clearStatsReset } = useData()
+  const { statsOccurrences, statsStartDate, tasksById, resetStatsFrom, clearStatsReset } = useData()
+  const { summaries } = useStars()
   const today = todayStr()
 
   const stats = useMemo(() => PEOPLE.map((p) => computeStats(statsOccurrences, tasksById, p, today)), [statsOccurrences, tasksById, today])
@@ -46,7 +48,7 @@ export default function StatsView() {
   const weekTotal = weekMinutes.zaira + weekMinutes.jef
   const weekDiff = Math.abs(weekMinutes.zaira - weekMinutes.jef)
 
-  const pointsData = stats.map((s) => ({ name: PEOPLE_INFO[s.person].name, puntos: s.totalPoints, color: PEOPLE_INFO[s.person].color }))
+  const pointsData = PEOPLE.map((p) => ({ name: PEOPLE_INFO[p].name, estrellas: summaries[p].earned, color: PEOPLE_INFO[p].color }))
 
   const weekMinutesData = PEOPLE.map((p) => ({ name: PEOPLE_INFO[p].name, minutos: weekMinutes[p], color: PEOPLE_INFO[p].color }))
 
@@ -65,7 +67,7 @@ export default function StatsView() {
   }, [statsOccurrences, tasksById])
 
   async function handleResetToday() {
-    if (!confirm('¿Reiniciar contadores y estadísticas para que cuenten solo desde hoy? El historial de antes se sigue viendo día a día en Semana, pero deja de contar en puntos, rachas y perdidas.')) return
+    if (!confirm('¿Reiniciar contadores y estadísticas para que cuenten solo desde hoy? El historial de antes se sigue viendo día a día en Semana, pero deja de contar en rachas y perdidas. Las estrellas no se tocan.')) return
     await resetStatsFrom()
   }
 
@@ -102,7 +104,7 @@ export default function StatsView() {
           return (
             <div key={s.person} className="rounded-xl border p-3" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
               <p className="text-xs font-semibold mb-1" style={{ color: p.color }}>{p.name}</p>
-              <p className="text-2xl font-bold leading-none">{s.totalPoints}<span className="text-xs font-normal text-[color:var(--color-text-dim)]"> pts</span></p>
+              <p className="text-2xl font-bold leading-none">{summaries[s.person].balance}<span className="text-xs font-normal text-[color:var(--color-text-dim)]"> ⭐ en el monedero</span></p>
 
               <div className="mt-2 mb-1">
                 <div className="flex items-center justify-between mb-1">
@@ -164,16 +166,6 @@ export default function StatsView() {
             </BarChart>
           </ResponsiveContainer>
 
-          {weeklyTarget.biased && (
-            <div className="mt-1 rounded-lg px-2.5 py-2 text-[11px]" style={{ background: 'var(--color-surface-2)' }}>
-              ⚖️ Reparto ajustado este ciclo: objetivo {Math.round(weeklyTarget.share.zaira * 100)}% Zaira /{' '}
-              {Math.round(weeklyTarget.share.jef * 100)}% Jef, porque{' '}
-              {weeklyTarget.badStreak.zaira > weeklyTarget.badStreak.jef
-                ? `Zaira lleva ${weeklyTarget.badStreak.zaira} semana(s) floja(s) seguida(s)`
-                : `Jef lleva ${weeklyTarget.badStreak.jef} semana(s) floja(s) seguida(s)`}{' '}
-              (menos del 75% de tareas completadas a tiempo): como penalización, le toca algo más de carga la próxima semana, hasta que recupere el ritmo.
-            </div>
-          )}
         </div>
       </section>
 
@@ -213,7 +205,7 @@ export default function StatsView() {
       </section>
 
       <section className="mb-6">
-        <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide mb-2">Puntos totales</h2>
+        <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide mb-2">Estrellas ganadas ⭐</h2>
         <div className="rounded-xl border p-2" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)' }}>
           <ResponsiveContainer width="100%" height={160}>
             <BarChart data={pointsData} margin={{ top: 16, right: 8, left: 8, bottom: 0 }}>
@@ -221,7 +213,7 @@ export default function StatsView() {
               <XAxis dataKey="name" tick={{ fill: 'var(--color-text-dim)', fontSize: 12 }} axisLine={{ stroke: 'var(--color-border)' }} tickLine={false} />
               <YAxis hide />
               <Tooltip contentStyle={{ background: 'var(--color-surface-2)', border: '1px solid var(--color-border)', borderRadius: 8, fontSize: 12 }} />
-              <Bar dataKey="puntos" radius={[6, 6, 0, 0]} maxBarSize={56} label={{ position: 'top', fill: 'var(--color-text)', fontSize: 12 }}>
+              <Bar dataKey="estrellas" radius={[6, 6, 0, 0]} maxBarSize={56} label={{ position: 'top', fill: 'var(--color-text)', fontSize: 12 }}>
                 {pointsData.map((d, i) => (
                   <Cell key={i} fill={d.color} />
                 ))}
