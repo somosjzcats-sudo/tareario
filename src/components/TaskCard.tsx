@@ -33,6 +33,12 @@ export default function TaskCard({ occurrence, task, onComplete, onUncomplete, o
   const isMissed = occurrence.status === 'missed'
   const isLocked = !isDone && (isMissed || (availability ? !availability.ok : false))
 
+  // Miembros del hogar: con solo 2, cambiar la tarea la pasa directamente al
+  // otro sin preguntar; con más, se muestra el selector.
+  const members = Object.keys(PEOPLE_INFO) as PersonId[]
+  const others = members.filter((pid) => pid !== occurrence.assignedTo)
+  const directTarget = members.length === 2 && others.length === 1 ? others[0] : null
+
   const lockTitle = isMissed
     ? task.frequency === 'daily'
       ? 'Diaria perdida: caducó a las 10:00 del día siguiente.'
@@ -127,19 +133,23 @@ export default function TaskCard({ occurrence, task, onComplete, onUncomplete, o
 
       <div className="relative shrink-0">
         <button
-          aria-label="Cambiar responsable"
-          onClick={() => setSwapping((s) => !s)}
+          aria-label={directTarget ? `Pasar a ${PEOPLE_INFO[directTarget].name}` : 'Cambiar responsable'}
+          title={directTarget ? `Pasar a ${PEOPLE_INFO[directTarget].name}` : 'Cambiar responsable'}
+          onClick={() => {
+            if (directTarget) onReassign(occurrence.id, directTarget)
+            else setSwapping((s) => !s)
+          }}
           className="w-8 h-8 rounded-lg flex items-center justify-center text-sm active:scale-90 transition"
           style={{ background: 'var(--color-surface-2)' }}
         >
           🔁
         </button>
-        {swapping && (
+        {swapping && !directTarget && (
           <div
             className="absolute right-0 top-9 z-10 rounded-lg border shadow-lg overflow-hidden"
             style={{ background: 'var(--color-surface-2)', borderColor: 'var(--color-border)' }}
           >
-            {(['zaira', 'jef'] as PersonId[]).map((pid) => (
+            {others.map((pid) => (
               <button
                 key={pid}
                 onClick={() => {
