@@ -7,6 +7,7 @@ import { useAuth } from '../context/AuthContext'
 import TaskEditor from './TaskEditor'
 import MembersSettings from './MembersSettings'
 import HouseholdSettings from './HouseholdSettings'
+import AccountData from './AccountData'
 import CatalogPicker from './CatalogPicker'
 import type { TaskDef } from '../lib/types'
 
@@ -270,6 +271,7 @@ export default function SettingsView() {
 
       <HouseholdSettings />
       <MembersSettings />
+      <AccountData />
 
       <section className="mb-4">
         <p className="text-xs text-[color:var(--color-text-dim)]">

@@ -3,6 +3,7 @@ import { es } from 'date-fns/locale'
 import { useCallback, useEffect, useState } from 'react'
 import { useAuth } from '../context/AuthContext'
 import { createHousehold, inviteLink, platformHouseholds, updateHousehold, type HouseholdOverview } from '../lib/households'
+import { APP_NAME } from '../lib/brand'
 
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
 const h2 = 'text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide mb-2'
@@ -12,7 +13,7 @@ const HOUSE_EMOJIS = ['🏠', '🏡', '🐱', '🐶', '🌻', '🌈', '⭐', '�
 export function InviteBox({ code, who, onClose }: { code: string; who?: string; onClose?: () => void }) {
   const link = inviteLink(code)
   const [copied, setCopied] = useState(false)
-  const text = `¡Te invito a Tareario${who ? `, ${who}` : ''}! Abre ${link} y crea tu cuenta con el código ${code}`
+  const text = `¡Te invito a ${APP_NAME}${who ? `, ${who}` : ''}! Abre ${link} y crea tu cuenta con el código ${code}`
   return (
     <div className="rounded-xl border-2 border-dashed p-3 space-y-2" style={{ borderColor: 'var(--color-accent)', background: 'var(--color-accent-soft)' }}>
       <p className="text-xs text-[color:var(--color-text-dim)]">Código de invitación{who ? ` para ${who}` : ''} (un solo uso):</p>

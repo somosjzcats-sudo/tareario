@@ -2,7 +2,8 @@ import type { Session } from '@supabase/supabase-js'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { setCurrentHousehold, supabase, supabaseConfigured } from '../lib/supabase'
 import type { PersonId } from '../lib/types'
-import { acceptInvitation, pendingInvite } from '../lib/households'
+import { acceptInvitation, createMyHousehold, deleteMyAccount, deleteMyHousehold, pendingHousehold, pendingInvite } from '../lib/households'
+import { TERMS_VERSION } from '../lib/legal'
 
 interface AuthCtx {
   /** true si esta instalación usa Supabase y por tanto requiere login real */
@@ -18,6 +19,17 @@ interface AuthCtx {
   signUp: (email: string, password: string) => Promise<{ error: string | null; needsConfirm: boolean }>
   /** Usar un código de invitación con la cuenta conectada. */
   joinWithCode: (code: string, name?: string) => Promise<void>
+  /** Crear un hogar propio con la cuenta conectada (queda como admin). */
+  createHome: (opts: { name: string; emoji: string; myName: string; myEmoji: string }) => Promise<void>
+  /** Mandar el email para elegir una contraseña nueva. */
+  resetPassword: (email: string) => Promise<{ error: string | null }>
+  /** La cuenta ha entrado desde el enlace de «he olvidado la contraseña». */
+  recovering: boolean
+  updatePassword: (password: string) => Promise<{ error: string | null }>
+  /** Borrar la cuenta (y el hogar, si era su única cuenta). */
+  deleteAccount: () => Promise<void>
+  /** Borrar el hogar entero (solo admins). */
+  deleteHousehold: () => Promise<void>
   /** Volver a leer el hogar de la cuenta (tras cambiarlo). */
   reloadMembership: () => Promise<void>
   /** Hogar de la cuenta conectada (null en modo demo o si no tiene). */
@@ -82,6 +94,11 @@ async function loadMembership(userId: string): Promise<Membership> {
   }
 }
 
+/** Dirección de la app sin parámetros (a donde vuelven los enlaces de los emails). */
+function appUrl() {
+  return window.location.origin + window.location.pathname
+}
+
 const Ctx = createContext<AuthCtx | null>(null)
 
 function personFromSession(session: Session | null): PersonId | null {
@@ -93,6 +110,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [loading, setLoading] = useState(supabaseConfigured)
   const [membership, setMembership] = useState<Membership | null>(null)
+  const [recovering, setRecovering] = useState(false)
   const userId = session?.user?.id ?? null
 
   useEffect(() => {
@@ -116,6 +134,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
         pendingInvite.clear()
       }
+      // Igual con un hogar propio pedido al darse de alta.
+      const home = pendingHousehold.read()
+      if (!ms.household && !ms.error && home) {
+        try {
+          await createMyHousehold(home)
+          ms = await loadMembership(userId)
+        } catch (e) {
+          console.warn('No se pudo crear el hogar pendiente', e)
+        }
+        pendingHousehold.clear()
+      }
       if (cancelled) return
       setCurrentHousehold(ms.household?.id ?? null)
       setMembership(ms)
@@ -137,9 +166,49 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     await reloadMembership()
   }
 
+  async function createHome(opts: { name: string; emoji: string; myName: string; myEmoji: string }) {
+    await createMyHousehold(opts)
+    await reloadMembership()
+  }
+
+  async function resetPassword(email: string) {
+    if (!supabaseConfigured) return { error: 'Supabase no está configurado.' }
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: appUrl() })
+    return { error: error ? error.message : null }
+  }
+
+  async function updatePassword(password: string) {
+    const { error } = await supabase.auth.updateUser({ password })
+    if (!error) setRecovering(false)
+    return { error: error ? error.message : null }
+  }
+
+  async function deleteAccount() {
+    await deleteMyAccount()
+    pendingInvite.clear()
+    pendingHousehold.clear()
+    // La cuenta ya no existe: basta con olvidar la sesión en este dispositivo.
+    await supabase.auth.signOut({ scope: 'local' })
+    window.location.replace(appUrl())
+  }
+
+  async function deleteHousehold() {
+    await deleteMyHousehold()
+    // Empezar de cero: así no queda nada del hogar borrado en memoria.
+    window.location.replace(appUrl())
+  }
+
   async function signUp(email: string, password: string) {
     if (!supabaseConfigured) return { error: 'Supabase no está configurado.', needsConfirm: false }
-    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + window.location.pathname } })
+    const { data, error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        emailRedirectTo: appUrl(),
+        // Queda guardado cuándo aceptó la privacidad y las condiciones.
+        data: { terms_version: TERMS_VERSION, terms_accepted_at: new Date().toISOString() },
+      },
+    })
     if (error) return { error: error.message, needsConfirm: false }
     return { error: null, needsConfirm: !data.session }
   }
@@ -158,7 +227,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setSession(data.session)
       setLoading(false)
     })
-    const { data: sub } = supabase.auth.onAuthStateChange((_event, next) => {
+    const { data: sub } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'PASSWORD_RECOVERY') setRecovering(true)
       setSession(next)
     })
     return () => sub.subscription.unsubscribe()
@@ -190,6 +260,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     signOut,
     signUp,
     joinWithCode,
+    createHome,
+    resetPassword,
+    recovering,
+    updatePassword,
+    deleteAccount,
+    deleteHousehold,
     reloadMembership,
   }
 
