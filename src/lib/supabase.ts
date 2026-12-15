@@ -15,3 +15,16 @@ export const supabase = supabaseConfigured
 /** Máximo de filas que Supabase devuelve en una sola consulta (lo demás
  * hay que pedirlo por páginas con `.range`). */
 export const PAGE_SIZE = 1000
+
+/** Hogar de la cuenta conectada. Todas las lecturas y escrituras de
+ * Supabase van filtradas por él: las reglas de la base de datos ya impiden
+ * tocar otro hogar, pero un superadmin puede LEER varios, así que la app
+ * tiene que pedir siempre solo el suyo. Lo fija AuthContext al entrar. */
+let currentHouseholdId: string | null = null
+export function setCurrentHousehold(id: string | null) {
+  currentHouseholdId = id
+}
+export function hid(): string {
+  if (!currentHouseholdId) throw new Error('Todavía no se sabe a qué hogar perteneces.')
+  return currentHouseholdId
+}

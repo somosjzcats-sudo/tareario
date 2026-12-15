@@ -97,7 +97,7 @@ interface DataCtx {
 const Ctx = createContext<DataCtx | null>(null)
 
 export function DataProvider({ children }: { children: ReactNode }) {
-  const { requiresLogin, session, loading: authLoading } = useAuth()
+  const { requiresLogin, session, loading: authLoading, household } = useAuth()
   const [tasks, setTasks] = useState<TaskDef[]>([])
   const [occurrences, setOccurrences] = useState<Occurrence[]>([])
   const [vacations, setVacations] = useState<VacationRange[]>([])
@@ -303,7 +303,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     // Con login real, esperamos a saber si hay sesión antes de tocar datos.
     if (requiresLogin && authLoading) return
-    if (requiresLogin && !session) {
+    if (requiresLogin && (!session || !household)) {
       setTasks([])
       setOccurrences([])
       setLoading(false)
@@ -311,7 +311,7 @@ export function DataProvider({ children }: { children: ReactNode }) {
     }
     refresh()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requiresLogin, authLoading, session])
+  }, [requiresLogin, authLoading, session, household?.id])
 
   // Si la pestaña se queda abierta y cruza la medianoche sin que nada más
   // dispare un refresco, "hoy" cambia pero `occurrences`/`availabilityById`
