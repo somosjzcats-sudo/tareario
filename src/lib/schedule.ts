@@ -13,9 +13,9 @@ import {
 import type { Occurrence, PersonId, TaskDef } from './types'
 import { hashString } from './hash'
 import { isDateInVacation, type VacationRange } from './availability'
+import { isAbsent, type Absence } from './members'
 
 const EPOCH = new Date(2020, 0, 1)
-const PEOPLE: PersonId[] = ['zaira', 'jef']
 const WEEKEND_DAYS = [6, 0] // sábado, domingo (getDay())
 
 /** Orden de preferencia de días (0=domingo..6=sábado) para colocar tareas
@@ -227,11 +227,19 @@ export interface DraftOccurrence {
   minutes: number
 }
 
+/** Quién entra en el reparto y con cuánto peso (1 = carga completa, 0.5 =
+ * la mitad de minutos, 0 = solo sus tareas fijas). */
+export interface ChorePerson {
+  id: PersonId
+  weight: number
+}
+
 export interface GenerateOptions extends BuildOptions {
-  /** Reparto objetivo de minutos semanales entre las dos personas (suman 1).
-   * Por defecto 50/50; se desvía cuando alguien lleva semanas flojas, para
-   * compensar con algo más de carga hasta que se recupere. */
-  targetShare?: Record<PersonId, number>
+  /** Miembros del hogar y su peso en el reparto. Por defecto, Zaira y Jef a
+   * partes iguales. */
+  people?: ChorePerson[]
+  /** Ausencias: esos días a esa persona no se le asigna nada. */
+  absences?: Absence[]
   /** Ocurrencias que YA existen y no se van a (re)crear aquí — p.ej. las de
    * hoy, que no se tocan al reajustar el reparto por editar/añadir tareas —
    * pero cuyos minutos ya cuentan para el total semanal de su semana. Sin
@@ -252,12 +260,17 @@ export interface GenerateOptions extends BuildOptions {
  *   tarea diaria con una semanal/mensual de la misma sala si coinciden ese
  *   día.
  * - El objetivo de equilibrio es el TOTAL DE MINUTOS POR SEMANA de cada
- *   persona (no día a día, que es más difícil de igualar), usando el
- *   `targetShare` dado (50/50 por defecto, o desviado como penalización).
+ *   persona, en proporción a su peso: con pesos 1, 1 y 0.5, el tercero
+ *   hace la mitad de minutos que cada uno de los otros dos.
+ * - Quien está ausente un día no recibe nada ese día (ni sus tareas fijas,
+ *   que pasan a otra persona).
  */
 export function generateOccurrences(tasks: TaskDef[], opts: GenerateOptions): DraftOccurrence[] {
   const placements = buildPlacements(tasks, opts)
-  const targetShare = opts.targetShare ?? { zaira: 0.5, jef: 0.5 }
+  const people = (opts.people ?? [{ id: 'zaira', weight: 1 }, { id: 'jef', weight: 1 }])
+  const absences = opts.absences ?? []
+  const ids = people.map((p) => p.id)
+  const weightOf = new Map(people.map((p) => [p.id, p.weight]))
 
   // Agrupar por fecha, y dentro de cada fecha por habitación.
   const byDate = new Map<string, Placement[]>()
@@ -270,27 +283,39 @@ export function generateOccurrences(tasks: TaskDef[], opts: GenerateOptions): Dr
   // Minutos ya comprometidos por semana en ocurrencias que no pasan por
   // aquí (p.ej. las de hoy, preservadas al reajustar). El reparto de lo
   // nuevo de esa misma semana arranca desde este punto, no desde cero.
-  const existingWeekTotals = new Map<string, Record<PersonId, number>>()
+  const existingWeekTotals = new Map<string, Map<PersonId, number>>()
   for (const o of opts.existingOccurrences ?? []) {
     const wk = weekKeyOf(o.date)
-    if (!existingWeekTotals.has(wk)) existingWeekTotals.set(wk, { zaira: 0, jef: 0 })
-    existingWeekTotals.get(wk)![o.assignedTo] += o.minutes
+    if (!existingWeekTotals.has(wk)) existingWeekTotals.set(wk, new Map())
+    const m = existingWeekTotals.get(wk)!
+    m.set(o.assignedTo, (m.get(o.assignedTo) ?? 0) + o.minutes)
   }
 
-  const weekTotals: Record<PersonId, number> = { zaira: 0, jef: 0 }
+  let weekTotals = new Map<PersonId, number>()
   let currentWeekKey: string | null = null
-  let lastPick: PersonId = 'jef'
+  let rr = 0 // para desempatar por turnos
 
-  function pickPerson(): PersonId {
-    const scoreZaira = weekTotals.zaira / Math.max(targetShare.zaira, 0.05)
-    const scoreJef = weekTotals.jef / Math.max(targetShare.jef, 0.05)
-    let pick: PersonId
-    if (Math.abs(scoreZaira - scoreJef) < 0.0001) {
-      pick = lastPick === 'zaira' ? 'jef' : 'zaira'
-    } else {
-      pick = scoreZaira < scoreJef ? 'zaira' : 'jef'
+  function pickPerson(date: string): PersonId {
+    const present = ids.filter((id) => !isAbsent(id, date, absences))
+    let pool = present.filter((id) => (weightOf.get(id) ?? 0) > 0)
+    // Si los que hacen tareas no están, que lo haga quien esté; y si no hay
+    // nadie, el reparto normal (son días que en la práctica serán
+    // vacaciones o se reasignarán a mano).
+    if (pool.length === 0) pool = present
+    if (pool.length === 0) pool = ids.filter((id) => (weightOf.get(id) ?? 0) > 0)
+    if (pool.length === 0) pool = ids
+    const score = (id: PersonId) => (weekTotals.get(id) ?? 0) / Math.max(weightOf.get(id) ?? 0, 0.05)
+    let best: PersonId[] = []
+    let bestScore = Infinity
+    for (const id of pool) {
+      const sc = score(id)
+      if (sc < bestScore - 0.0001) {
+        best = [id]
+        bestScore = sc
+      } else if (Math.abs(sc - bestScore) < 0.0001) best.push(id)
     }
-    lastPick = pick
+    const pick = best[rr % best.length]
+    rr += 1
     return pick
   }
 
@@ -300,9 +325,7 @@ export function generateOccurrences(tasks: TaskDef[], opts: GenerateOptions): Dr
     const wk = weekKeyOf(dateStr)
     if (wk !== currentWeekKey) {
       currentWeekKey = wk
-      const base = existingWeekTotals.get(wk)
-      weekTotals.zaira = base?.zaira ?? 0
-      weekTotals.jef = base?.jef ?? 0
+      weekTotals = new Map(existingWeekTotals.get(wk) ?? [])
     }
 
     const byRoom = new Map<string, Placement[]>()
@@ -317,26 +340,29 @@ export function generateOccurrences(tasks: TaskDef[], opts: GenerateOptions): Dr
       return sumB - sumA || a[0].localeCompare(b[0])
     })
 
-    // Tareas fijas por persona: van siempre a su persona. Si una sala tiene
-    // alguna tarea fija ese día, el resto de tareas de esa sala ese día se
-    // van con ella (regla de "misma sala, misma persona"). Estos grupos se
-    // asignan primero, y los libres equilibran después los minutos.
-    const anchored = roomGroups.filter(([, g]) => g.some((p) => p.fixedPerson))
-    const free = roomGroups.filter(([, g]) => !g.some((p) => p.fixedPerson))
+    // Tareas fijas por persona: van siempre a su persona (si es del hogar y
+    // ese día está). Si una sala tiene alguna tarea fija ese día, el resto
+    // de tareas de esa sala ese día se van con ella (regla de "misma sala,
+    // misma persona"). Estos grupos se asignan primero, y los libres
+    // equilibran después los minutos.
+    const fixedOk = (p: Placement) => !!p.fixedPerson && ids.includes(p.fixedPerson) && !isAbsent(p.fixedPerson, dateStr, absences)
+    const anchored = roomGroups.filter(([, g]) => g.some(fixedOk))
+    const free = roomGroups.filter(([, g]) => !g.some(fixedOk))
+
+    const add = (id: PersonId, minutes: number) => weekTotals.set(id, (weekTotals.get(id) ?? 0) + minutes)
 
     for (const [, groupPlacements] of anchored) {
-      const anchor = groupPlacements.find((p) => p.fixedPerson)!.fixedPerson!
+      const anchor = groupPlacements.find(fixedOk)!.fixedPerson!
       for (const p of groupPlacements) {
-        const assignedTo = p.fixedPerson ?? anchor
-        weekTotals[assignedTo] += p.minutes
+        const assignedTo = fixedOk(p) ? p.fixedPerson! : anchor
+        add(assignedTo, p.minutes)
         draft.push({ id: `${p.taskId}_${p.date}`, taskId: p.taskId, date: p.date, assignedTo, minutes: p.minutes })
       }
     }
 
     for (const [, groupPlacements] of free) {
-      const assignedTo = pickPerson()
-      const groupMinutes = groupPlacements.reduce((s, p) => s + p.minutes, 0)
-      weekTotals[assignedTo] += groupMinutes
+      const assignedTo = pickPerson(dateStr)
+      add(assignedTo, groupPlacements.reduce((s, p) => s + p.minutes, 0))
       for (const p of groupPlacements) {
         draft.push({ id: `${p.taskId}_${p.date}`, taskId: p.taskId, date: p.date, assignedTo, minutes: p.minutes })
       }
@@ -351,9 +377,4 @@ export function isWeekend(dateStr: string): boolean {
   return isSaturday(d) || isSunday(d)
 }
 
-export function otherPerson(p: PersonId): PersonId {
-  return p === 'zaira' ? 'jef' : 'zaira'
-}
-
-export { PEOPLE }
 export type { Occurrence }

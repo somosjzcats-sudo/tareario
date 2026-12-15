@@ -1,6 +1,7 @@
 export type Frequency = 'daily' | 'weekly' | 'monthly'
 
-export type PersonId = 'zaira' | 'jef'
+/** Id de un miembro del hogar ('zaira', 'jef', 'lucia'…). Ver lib/members.ts. */
+export type PersonId = string
 
 export interface Person {
   id: PersonId
@@ -79,7 +80,8 @@ export interface OneOff {
   doneAt: string | null
 }
 
-/** Para quién es algo que pueden compartir los dos (hábitos, actividades). */
+/** Para quién es algo compartido (hábitos, actividades, puntuales): una
+ * persona o 'both' = todos los miembros del hogar (los dos, si sois dos). */
 export type Who = PersonId | 'both'
 
 /** Objetivo de un hábito: diario, X veces por semana, o una cantidad al mes

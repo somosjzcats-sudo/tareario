@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { PersonOptions } from './People'
 import { ROOMS } from '../data/tasks'
 import { newTaskId } from '../lib/ids'
 import type { Frequency, PersonId, TaskDef } from '../lib/types'
@@ -185,8 +186,7 @@ export default function TaskEditor({ task, knownRooms, onCancel, onSave, onDelet
             style={{ background: 'var(--color-surface)', border: '1px solid var(--color-border)' }}
           >
             <option value="any">🔀 Cualquiera (reparto automático)</option>
-            <option value="zaira">💗 Zaira</option>
-            <option value="jef">💙 Jef</option>
+            <PersonOptions include={fixedPerson === 'any' ? null : fixedPerson} />
           </select>
         </label>
 

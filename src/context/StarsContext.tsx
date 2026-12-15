@@ -15,6 +15,8 @@ import {
 } from '../lib/stars'
 import type { PersonId } from '../lib/types'
 import { todayStr, useData } from './DataContext'
+import { useMembers } from './MembersContext'
+import { personInfo } from '../lib/members'
 import { useHome } from './HomeContext'
 
 interface StarsConfig {
@@ -40,6 +42,8 @@ interface StarsCtx {
   redemptions: Redemption[]
   redeem: (person: PersonId, reward: Reward) => Promise<void>
   setEnjoyed: (r: Redemption, enjoyed: boolean) => Promise<void>
+  /** Aprobar o rechazar el canje de un peque (lo hace un admin). */
+  decide: (r: Redemption, approve: boolean, by: PersonId) => Promise<void>
   chests: ChestOpen[]
   openChest: (person: PersonId) => Promise<ChestPrize | null>
   jar: JarGoal | null
@@ -57,6 +61,7 @@ const Ctx = createContext<StarsCtx | null>(null)
 export function StarsProvider({ children }: { children: ReactNode }) {
   const { occurrences, tasksById, vacations } = useData()
   const { habitLogs, oneOffs } = useHome()
+  const { allMembers } = useMembers()
   const configCol = useCollection<StarsConfig>('starsconfig')
   const rewardCol = useCollection<Reward>('reward')
   const redemptionCol = useCollection<Redemption>('redemption')
@@ -91,7 +96,11 @@ export function StarsProvider({ children }: { children: ReactNode }) {
     [occurrences, tasksById, habitLogs, oneOffs, redemptionCol.items, chestCol.items, vacations, start, today],
   )
 
-  const summaries = useMemo(() => ({ zaira: summarize(src, 'zaira'), jef: summarize(src, 'jef') }), [src])
+  const summaries = useMemo(() => {
+    const out: Record<PersonId, StarSummary> = {}
+    for (const m of allMembers) out[m.id] = summarize(src, m.id)
+    return new Proxy(out, { get: (t, k: string) => t[k] ?? summarize(src, k) })
+  }, [src, allMembers])
 
   const jar = useMemo(
     () => jarCol.items.filter((g) => !g.doneAt).sort((a, b) => a.createdAt.localeCompare(b.createdAt))[0] ?? null,
@@ -113,6 +122,7 @@ export function StarsProvider({ children }: { children: ReactNode }) {
   const redeem = useCallback(
     async (person: PersonId, reward: Reward) => {
       if (summaries[person].balance < reward.cost) throw new Error('No hay estrellas suficientes todavía.')
+      const needsOk = personInfo(person).role === 'kid'
       await putRedemption({
         id: newId('canje'),
         person,
@@ -122,14 +132,25 @@ export function StarsProvider({ children }: { children: ReactNode }) {
         source: 'shop',
         createdAt: new Date().toISOString(),
         enjoyedAt: null,
+        ...(needsOk ? { status: 'pending' as const } : {}),
       })
-      celebrate({ emoji: reward.emoji, title: '¡Canjeado!', text: `${reward.name} queda por disfrutar.` })
+      celebrate(
+        needsOk
+          ? { emoji: reward.emoji, title: '¡Pedido!', text: `${reward.name}: ahora falta que un admin diga que sí. Las estrellas quedan apartadas.` }
+          : { emoji: reward.emoji, title: '¡Canjeado!', text: `${reward.name} queda por disfrutar.` },
+      )
     },
     [summaries, putRedemption, celebrate],
   )
 
   const setEnjoyed = useCallback(
     (r: Redemption, enjoyed: boolean) => putRedemption({ ...r, enjoyedAt: enjoyed ? new Date().toISOString() : null }),
+    [putRedemption],
+  )
+
+  const decide = useCallback(
+    (r: Redemption, approve: boolean, by: PersonId) =>
+      putRedemption({ ...r, status: approve ? 'approved' : 'rejected', decidedBy: by, decidedAt: new Date().toISOString() }),
     [putRedemption],
   )
 
@@ -170,6 +191,7 @@ export function StarsProvider({ children }: { children: ReactNode }) {
     redemptions: [...redemptionCol.items].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
     redeem,
     setEnjoyed,
+    decide,
     chests: chestCol.items,
     openChest,
     jar,

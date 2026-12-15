@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { ROOMS } from '../data/tasks'
-import { PEOPLE_INFO } from '../context/ProfileContext'
+import { everyone, personInfo } from '../lib/members'
 import type { OccurrenceAvailability } from '../context/DataContext'
 import type { Occurrence, PersonId, TaskDef } from '../lib/types'
 import { starsForOccurrence } from '../lib/stars'
@@ -18,7 +18,7 @@ interface Props {
 }
 
 function taskStarsBase(task: TaskDef) {
-  return starsForOccurrence(task, { assignedTo: 'zaira', completedBy: 'zaira' })
+  return starsForOccurrence(task, { assignedTo: 'x', completedBy: 'x' })
 }
 
 export default function TaskCard({ occurrence, task, onComplete, onUncomplete, onReassign, availability }: Props) {
@@ -28,14 +28,14 @@ export default function TaskCard({ occurrence, task, onComplete, onUncomplete, o
   const { me } = useProfile()
   const willEarn = starsForOccurrence(task, { assignedTo: occurrence.assignedTo, completedBy: me ?? occurrence.assignedTo })
   const room = ROOMS[task.room] ?? { name: task.room, emoji: '🏷️' }
-  const person = PEOPLE_INFO[occurrence.assignedTo]
+  const person = personInfo(occurrence.assignedTo)
   const isDone = occurrence.status === 'done'
   const isMissed = occurrence.status === 'missed'
   const isLocked = !isDone && (isMissed || (availability ? !availability.ok : false))
 
   // Miembros del hogar: con solo 2, cambiar la tarea la pasa directamente al
   // otro sin preguntar; con más, se muestra el selector.
-  const members = Object.keys(PEOPLE_INFO) as PersonId[]
+  const members: PersonId[] = everyone()
   const others = members.filter((pid) => pid !== occurrence.assignedTo)
   const directTarget = members.length === 2 && others.length === 1 ? others[0] : null
 
@@ -123,7 +123,7 @@ export default function TaskCard({ occurrence, task, onComplete, onUncomplete, o
             </span>
           )}
           {!isDone && !isMissed && (
-            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'var(--color-star-soft)' }} title={willEarn > taskStarsBase(task) ? 'Incluye +1 ⭐ de «gracias» por hacer una tarea del otro' : undefined}>
+            <span className="text-[11px] font-semibold px-1.5 py-0.5 rounded-full" style={{ background: 'var(--color-star-soft)' }} title={willEarn > taskStarsBase(task) ? 'Incluye +1 ⭐ de «gracias» por hacer una tarea de otra persona' : undefined}>
               {willEarn} ⭐
             </span>
           )}
@@ -133,8 +133,8 @@ export default function TaskCard({ occurrence, task, onComplete, onUncomplete, o
 
       <div className="relative shrink-0">
         <button
-          aria-label={directTarget ? `Pasar a ${PEOPLE_INFO[directTarget].name}` : 'Cambiar responsable'}
-          title={directTarget ? `Pasar a ${PEOPLE_INFO[directTarget].name}` : 'Cambiar responsable'}
+          aria-label={directTarget ? `Pasar a ${personInfo(directTarget).name}` : 'Cambiar responsable'}
+          title={directTarget ? `Pasar a ${personInfo(directTarget).name}` : 'Cambiar responsable'}
           onClick={() => {
             if (directTarget) onReassign(occurrence.id, directTarget)
             else setSwapping((s) => !s)
@@ -157,9 +157,9 @@ export default function TaskCard({ occurrence, task, onComplete, onUncomplete, o
                   setSwapping(false)
                 }}
                 className="block w-full text-left px-3 py-2 text-xs whitespace-nowrap"
-                style={{ color: PEOPLE_INFO[pid].color }}
+                style={{ color: personInfo(pid).color }}
               >
-                Asignar a {PEOPLE_INFO[pid].name}
+                {personInfo(pid).emoji} Asignar a {personInfo(pid).name}
               </button>
             ))}
           </div>

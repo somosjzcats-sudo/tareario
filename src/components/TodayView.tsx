@@ -2,7 +2,8 @@ import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { useMemo, useState } from 'react'
 import { useData, todayStr } from '../context/DataContext'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { everyone, personInfo } from '../lib/members'
 import TaskCard from './TaskCard'
 import { activityOn, isFor, type PersonId } from '../lib/types'
 import type { Tab } from './NavBar'
@@ -43,8 +44,13 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
   }
 
   const mySummary = summary(mine)
-  const partnerId: PersonId | undefined = me === 'zaira' ? 'jef' : me === 'jef' ? 'zaira' : undefined
-  const partnerSummary = summary(theirs)
+  // Los demás del hogar: con dos, la otra persona; con más, cada uno con
+  // su tarjeta (solo los que tienen algo hoy, para no llenar la pantalla).
+  const all = everyone()
+  const others: PersonId[] = [
+    ...all.filter((p) => p !== me && (all.length <= 2 || theirs.some((o) => o.assignedTo === p))),
+    ...[...new Set(theirs.map((o) => o.assignedTo))].filter((p) => !all.includes(p)),
+  ]
 
   const dateLabel = format(new Date(), "EEEE, d 'de' MMMM", { locale: es })
   const { summaries, celebrate } = useStars()
@@ -62,7 +68,7 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
       <header className="mb-4 flex items-start justify-between gap-3">
         <div>
           <p className="text-xs text-[color:var(--color-text-dim)] first-letter:uppercase">{dateLabel}</p>
-          <h1 className="text-xl font-semibold">{me ? `¡Hola, ${PEOPLE_INFO[me].name}! ☀️` : 'Hoy ☀️'}</h1>
+          <h1 className="text-xl font-semibold">{me ? `¡Hola, ${personInfo(me).name}! ☀️` : 'Hoy ☀️'}</h1>
         </div>
         {myStars && (
           <button
@@ -90,17 +96,21 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
 
       {me && (
         <div className="grid grid-cols-2 md:max-w-md gap-3 mb-5">
-          <SummaryCard title="Tú" color={PEOPLE_INFO[me].color} done={mySummary.done} total={mySummary.total} minutesDone={mySummary.minutesDone} minutes={mySummary.minutes} />
-          {partnerId && (
-            <SummaryCard
-              title={PEOPLE_INFO[partnerId].name}
-              color={PEOPLE_INFO[partnerId].color}
-              done={partnerSummary.done}
-              total={partnerSummary.total}
-              minutesDone={partnerSummary.minutesDone}
-              minutes={partnerSummary.minutes}
-            />
-          )}
+          <SummaryCard title="Tú" color={personInfo(me).color} done={mySummary.done} total={mySummary.total} minutesDone={mySummary.minutesDone} minutes={mySummary.minutes} />
+          {others.map((p) => {
+            const ps = summary(theirs.filter((o) => o.assignedTo === p))
+            return (
+              <SummaryCard
+                key={p}
+                title={`${personInfo(p).emoji} ${personInfo(p).name}`}
+                color={personInfo(p).color}
+                done={ps.done}
+                total={ps.total}
+                minutesDone={ps.minutesDone}
+                minutes={ps.minutes}
+              />
+            )
+          })}
         </div>
       )}
 
@@ -165,12 +175,15 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
           })}
       </section>
 
-      <section className="space-y-2">
+      {(others.length > 0 ? others : [null]).map((p) => {
+        const list = p ? theirs.filter((o) => o.assignedTo === p) : theirs
+        return (
+      <section key={p ?? 'nadie'} className="space-y-2 mb-5">
         <h2 className="text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide">
-          {partnerId === 'jef' ? '💙' : '💗'} Tareas de {partnerId ? PEOPLE_INFO[partnerId].name : 'la otra persona'}
+          {p ? `${personInfo(p).emoji} Tareas de ${personInfo(p).name}` : 'Tareas de los demás'}
         </h2>
-        {theirs.length === 0 && <EmptyNote text="Sin tareas asignadas hoy." />}
-        {theirs
+        {list.length === 0 && <EmptyNote text="Sin tareas asignadas hoy." />}
+        {list
           .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done'))
           .map((o) => {
             const t = tasksById.get(o.taskId)
@@ -188,6 +201,8 @@ export default function TodayView({ onGoTo }: { onGoTo?: (t: Tab) => void } = {}
             )
           })}
       </section>
+        )
+      })}
       </div>
     </div>
   )

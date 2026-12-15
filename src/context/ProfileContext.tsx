@@ -1,16 +1,17 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useAuth } from './AuthContext'
-import type { Person, PersonId } from '../lib/types'
-
-export const PEOPLE_INFO: Record<PersonId, Person> = {
-  zaira: { id: 'zaira', name: 'Zaira', color: 'var(--color-zaira)' },
-  jef: { id: 'jef', name: 'Jef', color: 'var(--color-jef)' },
-}
+import { useMembers } from './MembersContext'
+import type { PersonId } from '../lib/types'
 
 interface ProfileCtx {
+  /** Quién está usando la app ahora en este dispositivo. */
   me: PersonId | null
-  /** false cuando la identidad viene del login real (Supabase Auth) y no se
-   * puede cambiar tocando un botón */
+  /** Con login: la persona de la cuenta conectada (aunque ahora esté usando
+   * la app un peque desde su móvil). */
+  accountPerson: PersonId | null
+  /** A quién se puede cambiar desde aquí: en demo, a cualquiera; con login,
+   * a ti y a los perfiles sin cuenta (niños, abuelos…). */
+  switchable: PersonId[]
   canSwitch: boolean
   setMe: (p: PersonId) => void
   clear: () => void
@@ -19,24 +20,46 @@ interface ProfileCtx {
 const Ctx = createContext<ProfileCtx | null>(null)
 
 const LS_KEY = 'tareario:me'
+const LS_ACTING = 'tareario:acting'
 
 export function ProfileProvider({ children }: { children: ReactNode }) {
   const { requiresLogin, authPerson, signOut } = useAuth()
-  const [localMe, setLocalMe] = useState<PersonId | null>(null)
+  const { members, ready } = useMembers()
+  const [localMe, setLocalMe] = useState<PersonId | null>(() => {
+    try {
+      return localStorage.getItem(requiresLogin ? LS_ACTING : LS_KEY)
+    } catch {
+      return null
+    }
+  })
 
+  const switchable = useMemo(
+    () => (requiresLogin ? members.filter((m) => m.id === authPerson || !m.hasAccount).map((m) => m.id) : members.map((m) => m.id)),
+    [requiresLogin, members, authPerson],
+  )
+
+  // Si el perfil guardado ya no existe (o no se puede usar desde esta
+  // cuenta), se olvida.
   useEffect(() => {
-    if (requiresLogin) return
-    const stored = localStorage.getItem(LS_KEY)
-    if (stored === 'zaira' || stored === 'jef') setLocalMe(stored)
-  }, [requiresLogin])
+    if (ready && localMe && !switchable.includes(localMe)) {
+      localStorage.removeItem(requiresLogin ? LS_ACTING : LS_KEY)
+      setLocalMe(null)
+    }
+  }, [ready, localMe, switchable, requiresLogin])
 
   function setMe(p: PersonId) {
-    if (requiresLogin) return // la identidad viene del login, no se puede tocar
-    localStorage.setItem(LS_KEY, p)
+    if (!switchable.includes(p)) return
+    if (requiresLogin && p === authPerson) {
+      localStorage.removeItem(LS_ACTING)
+      setLocalMe(null)
+      return
+    }
+    localStorage.setItem(requiresLogin ? LS_ACTING : LS_KEY, p)
     setLocalMe(p)
   }
   function clear() {
     if (requiresLogin) {
+      localStorage.removeItem(LS_ACTING)
       void signOut()
       return
     }
@@ -44,9 +67,14 @@ export function ProfileProvider({ children }: { children: ReactNode }) {
     setLocalMe(null)
   }
 
-  const me = requiresLogin ? authPerson : localMe
+  const valid = localMe && (!ready || switchable.includes(localMe)) ? localMe : null
+  const me = requiresLogin ? (authPerson ? (valid ?? authPerson) : null) : valid
 
-  return <Ctx.Provider value={{ me, canSwitch: !requiresLogin, setMe, clear }}>{children}</Ctx.Provider>
+  return (
+    <Ctx.Provider value={{ me, accountPerson: requiresLogin ? authPerson : me, switchable, canSwitch: switchable.length > 1, setMe, clear }}>
+      {children}
+    </Ctx.Provider>
+  )
 }
 
 export function useProfile() {

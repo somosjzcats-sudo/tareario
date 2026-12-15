@@ -3,7 +3,9 @@ import { es } from 'date-fns/locale'
 import { useMemo, useState } from 'react'
 import { DEFAULT_ONEOFF_STARS } from '../lib/stars'
 import { useHome } from '../context/HomeContext'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { allLabel, everyone, personInfo } from '../lib/members'
+import { PersonOptions } from './People'
 import { todayStr } from '../context/DataContext'
 import { isFor, type Activity, type OneOff, type OneOffStatus, type PersonId, type Who } from '../lib/types'
 import { whoColor, whoLabel } from './Activities'
@@ -21,9 +23,8 @@ const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(
 function WhoSelect({ value, onChange, label }: { value: Who; onChange: (w: Who) => void; label?: string }) {
   return (
     <select value={value} onChange={(e) => onChange(e.target.value as Who)} aria-label={label} className="rounded px-2 py-1.5 text-sm text-[color:var(--color-text)]" style={inputStyle}>
-      <option value="zaira">Zaira</option>
-      <option value="jef">Jef</option>
-      <option value="both">Los dos 💞</option>
+      <PersonOptions include={value} />
+      <option value="both">{allLabel(true)} 💞</option>
     </select>
   )
 }
@@ -102,7 +103,7 @@ export default function PendientesView() {
 
       {creating && (
         <NewOneOffForm
-          defaultPerson={me ?? 'zaira'}
+          defaultPerson={me ?? everyone()[0]}
           onCancel={() => setCreating(false)}
           onCreate={async (data) => {
             const item = await createOneOff(data)
@@ -112,8 +113,8 @@ export default function PendientesView() {
         />
       )}
 
-      <div role="group" aria-label="Filtrar por persona" className="flex gap-2 mb-4">
-        {(['all', 'zaira', 'jef'] as const).map((k) => (
+      <div role="group" aria-label="Filtrar por persona" className="flex gap-2 mb-4 flex-wrap">
+        {['all', ...everyone()].map((k) => (
           <button
             key={k}
             onClick={() => setWho(k)}
@@ -122,10 +123,10 @@ export default function PendientesView() {
             style={{
               borderColor: who === k ? 'var(--color-text)' : 'var(--color-border)',
               background: who === k ? 'var(--color-surface-2)' : 'transparent',
-              color: k === 'all' ? 'var(--color-text)' : PEOPLE_INFO[k].color,
+              color: k === 'all' ? 'var(--color-text)' : personInfo(k).color,
             }}
           >
-            {k === 'all' ? 'Todas' : PEOPLE_INFO[k].name}
+            {k === 'all' ? 'Todas' : `${personInfo(k).emoji} ${personInfo(k).name}`}
           </button>
         ))}
       </div>
@@ -195,9 +196,9 @@ export function OneOffRow({ item, selected, onClick }: { item: OneOff; selected?
       <span
         className="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 mt-0.5"
         title={whoLabel(item.assignedTo)}
-        style={{ background: item.assignedTo === 'both' ? 'linear-gradient(135deg, var(--color-zaira) 50%, var(--color-jef) 50%)' : whoColor(item.assignedTo), color: 'var(--color-on-accent)' }}
+        style={{ background: item.assignedTo === 'both' ? `linear-gradient(135deg, ${everyone().map((p, i, a) => `${personInfo(p).color} ${(i / a.length) * 100}% ${((i + 1) / a.length) * 100}%`).join(', ')})` : whoColor(item.assignedTo), color: 'var(--color-on-accent)' }}
       >
-        {item.assignedTo === 'both' ? '💞' : PEOPLE_INFO[item.assignedTo].name.slice(0, 1)}
+        {item.assignedTo === 'both' ? '💞' : personInfo(item.assignedTo).emoji}
       </span>
       <span className="flex-1 min-w-0">
         <span className={`block text-sm font-medium ${item.status === 'done' ? 'line-through text-[color:var(--color-text-dim)]' : ''}`}>{item.title}</span>
@@ -357,7 +358,7 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
           <div>
             <h2 className="text-base font-semibold">{item.title}</h2>
             <p className="text-xs text-[color:var(--color-text-dim)]">
-              <span style={{ color: whoColor(item.assignedTo) }}>{item.assignedTo === 'both' ? '💞 Los dos' : PEOPLE_INFO[item.assignedTo].name}</span>
+              <span style={{ color: whoColor(item.assignedTo) }}>{item.assignedTo === 'both' ? `💞 ${allLabel(true)}` : `${personInfo(item.assignedTo).emoji} ${personInfo(item.assignedTo).name}`}</span>
               {' · '}
               {item.dueDate ? `Fecha objetivo: ${shortDate(item.dueDate)}` : 'Sin fecha'}
             </p>
@@ -394,7 +395,7 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
         <ol className="space-y-1.5">
           {item.notes.map((n) => (
             <li key={n.id} className="text-sm rounded-lg px-3 py-2 flex gap-3" style={{ background: 'var(--color-surface-2)' }}>
-              <span className="text-[11px] shrink-0 w-14 pt-0.5" style={{ color: PEOPLE_INFO[n.author].color }}>
+              <span className="text-[11px] shrink-0 w-14 pt-0.5" style={{ color: personInfo(n.author).color }}>
                 {format(new Date(n.date), 'd MMM', { locale: es })}
               </span>
               <span className="whitespace-pre-wrap">{n.text}</span>
@@ -406,7 +407,7 @@ export function OneOffDetail({ item, onDeleted }: { item: OneOff; onDeleted?: ()
             e.preventDefault()
             if (!note.trim()) return
             void run(async () => {
-              await addOneOffNote(item, me ?? (item.assignedTo === 'both' ? 'zaira' : item.assignedTo), note.trim())
+              await addOneOffNote(item, me ?? (item.assignedTo === 'both' ? everyone()[0] : item.assignedTo), note.trim())
               setNote('')
             })
           }}

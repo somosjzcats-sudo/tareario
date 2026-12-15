@@ -3,14 +3,14 @@ import { es } from 'date-fns/locale'
 import { useMemo, useState, type ReactNode } from 'react'
 import { useData, todayStr } from '../context/DataContext'
 import { useHome } from '../context/HomeContext'
-import { PEOPLE_INFO, useProfile } from '../context/ProfileContext'
+import { useProfile } from '../context/ProfileContext'
+import { everyone, personInfo } from '../lib/members'
 import { compliance, habitPeople } from '../lib/habits'
 import { newId } from '../lib/ids'
 import { activityOn, activityOverlaps, type Improvement, type ImprovementStatus, type Meeting, type PersonId, type RetroKind } from '../lib/types'
 import { ActivityForm, ActivityItem } from './Activities'
 import { NewOneOffForm, OneOffDetail, OneOffRow } from './PendientesView'
 
-const PEOPLE: PersonId[] = ['zaira', 'jef']
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
 
 /** Pasos de la reunión. `extraSteps` permite añadir pasos desde fuera (el
@@ -175,7 +175,7 @@ function RetroStep({ meeting, lastMeeting }: { meeting: Meeting; lastMeeting: Me
   const addRetro = (kind: RetroKind, text: string) =>
     kind === 'try'
       ? saveImprovement({ id: newId('i'), text, status: 'trying', meetingId: meeting.id, createdAt: new Date().toISOString(), closedAt: null })
-      : saveMeeting({ ...meeting, retro: [...meeting.retro, { id: newId('r'), kind, text, author: me ?? 'zaira' }] })
+      : saveMeeting({ ...meeting, retro: [...meeting.retro, { id: newId('r'), kind, text, author: me ?? everyone()[0] }] })
   const removeRetro = (id: string) => saveMeeting({ ...meeting, retro: meeting.retro.filter((r) => r.id !== id) })
 
   return (
@@ -184,8 +184,9 @@ function RetroStep({ meeting, lastMeeting }: { meeting: Meeting; lastMeeting: Me
         Desde el {format(parseISO(from), "d 'de' MMMM", { locale: es })} hasta ayer.
       </p>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-        <Tile label="Zaira, tareas de casa" value={chorePct('zaira')} color={PEOPLE_INFO.zaira.color} />
-        <Tile label="Jef, tareas de casa" value={chorePct('jef')} color={PEOPLE_INFO.jef.color} />
+        {everyone().map((p) => (
+          <Tile key={p} label={`${personInfo(p).emoji} ${personInfo(p).name}, tareas de casa`} value={chorePct(p)} color={personInfo(p).color} />
+        ))}
         <Tile label="🎯 Actividades hechas" value={`${acts.filter((a) => a.done).length} de ${acts.length}`} color="var(--color-accent)" />
         <Tile label="📌 Puntuales cerradas" value={`${closed.length} (quedan ${stillOpen})`} color="var(--color-warn)" />
       </div>
@@ -200,14 +201,14 @@ function RetroStep({ meeting, lastMeeting }: { meeting: Meeting; lastMeeting: Me
               <thead>
                 <tr className="text-left text-[color:var(--color-text-dim)]">
                   <th className="font-medium py-1">Hábito</th>
-                  {PEOPLE.map((p) => <th key={p} className="font-medium py-1" style={{ color: PEOPLE_INFO[p].color }}>{PEOPLE_INFO[p].name}</th>)}
+                  {everyone().map((p) => <th key={p} className="font-medium py-1" style={{ color: personInfo(p).color }}>{personInfo(p).name}</th>)}
                 </tr>
               </thead>
               <tbody>
                 {activeHabits.map((h) => (
                   <tr key={h.id} className="border-t" style={{ borderColor: 'var(--color-border)' }}>
                     <td className="py-1.5">{h.emoji} {h.name}</td>
-                    {PEOPLE.map((p) => {
+                    {everyone().map((p) => {
                       if (!habitPeople(h).includes(p)) return <td key={p} className="text-[color:var(--color-text-dim)]">–</td>
                       const c = compliance(h, habitLogs, p, from, to)
                       return <td key={p}>{c.done} de {c.goal}</td>
@@ -316,7 +317,7 @@ function AgendaStep({ meeting }: { meeting: Meeting }) {
       <div className="space-y-1.5">
         {inRange.map((a) => <ActivityItem key={a.id} activity={a} showDate />)}
       </div>
-      <p className="text-[11px] text-[color:var(--color-text-dim)]">Si os vais los dos de viaje, apuntadlo en Ajustes › Vacaciones y el reparto lo tendrá en cuenta.</p>
+      <p className="text-[11px] text-[color:var(--color-text-dim)]">Si os vais todos de viaje, apuntadlo en Ajustes › Vacaciones. Si solo falta alguien unos días, en Ajustes › Ausencias: sus tareas se reparten entre los demás.</p>
     </div>
   )
 }
@@ -338,28 +339,28 @@ function OneOffStep() {
         ))}
       </div>
       {list.length === 0 && <p className="text-sm italic text-[color:var(--color-text-dim)]">No hay puntuales abiertas. 🎉</p>}
-      <NewOneOffForm defaultPerson={me ?? 'zaira'} onCancel={() => undefined} onCreate={async (d) => void (await createOneOff(d))} />
+      <NewOneOffForm defaultPerson={me ?? everyone()[0]} onCancel={() => undefined} onCreate={async (d) => void (await createOneOff(d))} />
     </div>
   )
 }
 
 function SplitStep({ meeting, onClose }: { meeting: Meeting; onClose: () => Promise<void> }) {
   const { occurrences, tasksById, tasks } = useData()
-  const mins: Record<PersonId, number> = { zaira: 0, jef: 0 }
+  const mins: Record<PersonId, number> = Object.fromEntries(everyone().map((p) => [p, 0]))
   for (const o of occurrences) {
     if (o.date < meeting.planStart || o.date > meeting.planEnd) continue
-    mins[o.assignedTo] += tasksById.get(o.taskId)?.minutes ?? 0
+    mins[o.assignedTo] = (mins[o.assignedTo] ?? 0) + (tasksById.get(o.taskId)?.minutes ?? 0)
   }
-  const total = mins.zaira + mins.jef || 1
+  const total = Object.values(mins).reduce((s, m) => s + m, 0) || 1
   const fixed = tasks.filter((t) => t.active && t.fixedPerson)
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        {PEOPLE.map((p) => (
+        {everyone().map((p) => (
           <div key={p} className="flex items-center gap-3">
-            <span className="w-12 text-sm font-semibold" style={{ color: PEOPLE_INFO[p].color }}>{PEOPLE_INFO[p].name}</span>
+            <span className="w-20 text-sm font-semibold truncate" style={{ color: personInfo(p).color }}>{personInfo(p).emoji} {personInfo(p).name}</span>
             <div className="flex-1 h-5 rounded-full overflow-hidden" style={{ background: 'var(--color-surface-2)' }}>
-              <div className="h-full rounded-full" style={{ width: `${Math.round((mins[p] / total) * 100)}%`, background: PEOPLE_INFO[p].color }} />
+              <div className="h-full rounded-full" style={{ width: `${Math.round((mins[p] / total) * 100)}%`, background: personInfo(p).color }} />
             </div>
             <span className="w-16 text-sm text-right">{mins[p]} min</span>
           </div>
@@ -374,7 +375,7 @@ function SplitStep({ meeting, onClose }: { meeting: Meeting; onClose: () => Prom
           {fixed.map((t, i) => (
             <span key={t.id}>
               {i > 0 && ', '}
-              {t.title} ({t.room}) <span style={{ color: PEOPLE_INFO[t.fixedPerson!].color }}>→ {PEOPLE_INFO[t.fixedPerson!].name}</span>
+              {t.title} ({t.room}) <span style={{ color: personInfo(t.fixedPerson!).color }}>→ {personInfo(t.fixedPerson!).name}</span>
             </span>
           ))}
         </p>

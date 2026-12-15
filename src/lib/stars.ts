@@ -1,6 +1,7 @@
 import { addDays, format, parseISO, startOfWeek } from 'date-fns'
 import { isDateInVacation, type VacationRange } from './availability'
 import type { HabitLog, Occurrence, OneOff, PersonId, TaskDef } from './types'
+import { everyone } from './members'
 
 /**
  * Estrellas ⭐: la gamificación positiva que sustituye a los puntos.
@@ -27,7 +28,7 @@ export function sizeLabel(minutes: number): string {
   return minutes <= 10 ? 'Rápida' : minutes <= 30 ? 'Media' : 'Grande'
 }
 
-/** +1 ⭐ de «gracias» por hacer una tarea que era del otro. */
+/** +1 ⭐ de «gracias» por hacer una tarea que era de otra persona. */
 export const THANKS_BONUS = 1
 export const HABIT_STARS = 1
 export const DEFAULT_ONEOFF_STARS = 3
@@ -62,6 +63,19 @@ export interface Redemption {
   createdAt: string
   /** Cuándo se disfrutó; mientras sea null, está «por disfrutar». */
   enjoyedAt: string | null
+  /** Los canjes de los peques esperan a que un admin los apruebe. Sin
+   * estado = aprobado (los de los adultos, al momento). Uno rechazado
+   * devuelve las estrellas. */
+  status?: 'pending' | 'approved' | 'rejected'
+  decidedBy?: PersonId | null
+  decidedAt?: string | null
+}
+
+export function isWaiting(r: Redemption) {
+  return r.status === 'pending'
+}
+export function isRejected(r: Redemption) {
+  return r.status === 'rejected'
 }
 
 export type ChestPrize = { kind: 'stars'; stars: number } | { kind: 'reward'; name: string; emoji: string }
@@ -137,7 +151,7 @@ export function earnings(src: StarSources): Earning[] {
     if (o.status !== 'done' || !o.doneAt) continue
     const date = format(new Date(o.doneAt), 'yyyy-MM-dd')
     if (date < src.start) continue
-    const people: PersonId[] = o.assignedTo === 'both' ? ['zaira', 'jef'] : [o.assignedTo]
+    const people: PersonId[] = o.assignedTo === 'both' ? everyone() : [o.assignedTo]
     for (const p of people) out.push({ person: p, date, stars: o.stars ?? DEFAULT_ONEOFF_STARS, kind: 'oneoff' })
   }
   return out
@@ -218,7 +232,7 @@ export function summarize(src: StarSources, person: PersonId): StarSummary {
   const fromOneOffs = sum('oneoff')
   const myChests = src.chests.filter((c) => c.person === person)
   const fromChests = myChests.reduce((s, c) => s + (c.prize.kind === 'stars' ? c.prize.stars : 0), 0)
-  const spent = src.redemptions.filter((r) => r.person === person).reduce((s, r) => s + r.cost, 0)
+  const spent = src.redemptions.filter((r) => r.person === person && !isRejected(r)).reduce((s, r) => s + r.cost, 0)
   const earned = fromTasks + fromHabits + fromOneOffs + fromChests
   const weekStart = format(startOfWeek(parseISO(src.today), { weekStartsOn: 1 }), 'yyyy-MM-dd')
   const thisWeek = mine.filter((e) => e.date >= weekStart).reduce((s, e) => s + e.stars, 0)
@@ -243,7 +257,7 @@ export function summarize(src: StarSources, person: PersonId): StarSummary {
   }
 }
 
-/** Lo que lleva el tarro: lo ganado por los dos (sin cofres) desde que empezó la meta. */
+/** Lo que lleva el tarro: lo ganado por todos (sin cofres) desde que empezó la meta. */
 export function jarProgress(src: StarSources, goal: JarGoal): number {
   return earnings(src)
     .filter((e) => e.date >= goal.startDate)

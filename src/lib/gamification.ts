@@ -137,11 +137,9 @@ export function weeklySummaries(occurrences: Occurrence[], tasksById: Map<string
 /** Minutos asignados esta semana (lunes-domingo actual) a cada persona —
  * la cifra clave para juzgar si el reparto está siendo justo, según pediste:
  * es más fácil ajustar mirando el total semanal que el día a día. */
-export function currentWeekMinutes(occurrences: Occurrence[], tasksById: Map<string, TaskDef>, todayStr: string): Record<PersonId, number> {
+export function currentWeekMinutes(occurrences: Occurrence[], tasksById: Map<string, TaskDef>, todayStr: string, people: PersonId[]): Record<PersonId, number> {
   const wk = weekKeyOf(todayStr)
-  const zaira = weeklySummaries(occurrences, tasksById, 'zaira').get(wk)?.assignedMinutes ?? 0
-  const jef = weeklySummaries(occurrences, tasksById, 'jef').get(wk)?.assignedMinutes ?? 0
-  return { zaira, jef }
+  return Object.fromEntries(people.map((p) => [p, weeklySummaries(occurrences, tasksById, p).get(wk)?.assignedMinutes ?? 0]))
 }
 
 // ---------------- Análisis de tareas perdidas ----------------
@@ -194,13 +192,12 @@ export function recentMissed(
 }
 
 export interface WeeklyTargetInfo {
-  share: Record<PersonId, number> // suma 1
-  badStreak: Record<PersonId, number>
   biased: boolean
 }
 
-/** Reparto objetivo de minutos semanales entre las dos personas: 50/50.
- * (Antes se desviaba tras semanas flojas; se quitó con las estrellas.) */
+/** Antes el reparto se desviaba tras semanas flojas; se quitó con las
+ * estrellas. Ahora el reparto sale del peso de cada miembro (ver
+ * Ajustes → Miembros). */
 export function computeWeeklyTargetShare(): WeeklyTargetInfo {
-  return { share: { zaira: 0.5, jef: 0.5 }, badStreak: { zaira: 0, jef: 0 }, biased: false }
+  return { biased: false }
 }
