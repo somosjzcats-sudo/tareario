@@ -1,7 +1,7 @@
 {
-  "name": "Tareario",
-  "short_name": "Tareario",
-  "description": "Las tareas de casa repartidas solas entre toda la familia",
+  "name": "Suricasa",
+  "short_name": "Suricasa",
+  "description": "La casa, a la vista y entre todos",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

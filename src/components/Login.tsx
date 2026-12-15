@@ -52,11 +52,11 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const FEATURES: [string, string, string][] = [
-  ['🎲', 'Reparto justo y automático', 'Cada semana la app reparte las tareas según el tiempo de cada una y lo que puede hacer cada cual.'],
-  ['⭐', 'Estrellas y premios', 'Cada tarea da estrellas que se canjean por premios que elegís en familia. Sin castigos.'],
-  ['🫙', 'Un tarro para todos', 'Las estrellas de todos llenan un tarro común para un plan juntos.'],
+  ['👀', 'Todo a la vista', 'Lo que hay que hacer en casa lo ve toda la familia, no solo quien siempre se acuerda.'],
+  ['⚖️', 'Reparto entre iguales', 'La app reparte la carga según el tiempo de cada tarea y lo que puede hacer cada cual.'],
+  ['⭐', 'Estrellas y un tarro común', 'Cada tarea da estrellas para premios que elegís juntos y para un plan en familia. Sin castigos.'],
   ['🍽️', 'Menú y lista de la compra', 'Planificad las comidas y la lista se hace sola con las recetas.'],
-  ['🗓️', 'Reunión semanal', 'Diez minutos guiados para organizar la semana y ver qué mejorar.'],
+  ['🗓️', 'Reunión semanal', 'Diez minutos guiados para decidir juntos la semana y ver qué mejorar.'],
   ['👧', 'Peques sin móvil', 'Los peques usan el móvil de un adulto y sus canjes esperan vuestro visto bueno.'],
 ]
 

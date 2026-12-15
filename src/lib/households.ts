@@ -1,4 +1,5 @@
 import { PAGE_SIZE, supabase } from './supabase'
+import { APP_NAME } from './brand'
 
 /** Llamadas a las funciones de supabase/migration_fase4.sql. */
 
@@ -158,7 +159,7 @@ export async function exportHousehold(household: string) {
   if (h.error) throw new Error(h.error.message)
   return {
     exportado: new Date().toISOString(),
-    app: 'Tareario',
+    app: APP_NAME,
     hogar: h.data,
     // Los ids de cuenta no aportan nada fuera de la app.
     miembros: members.map(({ user_id, ...m }) => ({ ...m, tiene_cuenta: !!user_id })),

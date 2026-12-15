@@ -1,4 +1,4 @@
-# Tareario 🏠✨
+# Suricasa 🏡✨
 
 App web adaptable (funciona bien en móvil y en PC) para repartir las tareas
 del hogar entre los miembros de cada familia, marcarlas como hechas, cambiar de
