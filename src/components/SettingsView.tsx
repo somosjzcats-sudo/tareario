@@ -6,6 +6,8 @@ import { personInfo } from '../lib/members'
 import { useAuth } from '../context/AuthContext'
 import TaskEditor from './TaskEditor'
 import MembersSettings from './MembersSettings'
+import HouseholdSettings from './HouseholdSettings'
+import CatalogPicker from './CatalogPicker'
 import type { TaskDef } from '../lib/types'
 
 const FREQ_META: Record<TaskDef['frequency'], { label: string; icon: string; color: string }> = {
@@ -49,6 +51,7 @@ export default function SettingsView() {
   const { requiresLogin, session, signOut, household, member, isPlatformAdmin } = useAuth()
   const [editingId, setEditingId] = useState<string | null>(null)
   const [creating, setCreating] = useState(false)
+  const [fromCatalog, setFromCatalog] = useState(false)
   const [busy, setBusy] = useState(false)
   const [savedMsg, setSavedMsg] = useState(false)
   const [saveError, setSaveError] = useState<string | null>(null)
@@ -265,6 +268,7 @@ export default function SettingsView() {
         )}
       </section>
 
+      <HouseholdSettings />
       <MembersSettings />
 
       <section className="mb-4">
@@ -349,6 +353,17 @@ export default function SettingsView() {
         </div>
         {vacError && <p className="text-xs mt-1.5" style={{ color: 'var(--color-danger)' }}>{vacError}</p>}
       </section>
+
+      <div className="mb-4">
+        <button onClick={() => setFromCatalog((v) => !v)} aria-expanded={fromCatalog} className="text-sm font-semibold px-3 py-2 rounded-lg" style={{ background: 'var(--color-surface-2)' }}>
+          📚 {fromCatalog ? 'Cerrar el catálogo' : 'Añadir tareas del catálogo'}
+        </button>
+        {fromCatalog && (
+          <div className="mt-3">
+            <CatalogPicker onDone={() => setFromCatalog(false)} />
+          </div>
+        )}
+      </div>
 
       {creating && (
         <div className="mb-5">

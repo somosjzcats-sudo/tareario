@@ -19,6 +19,8 @@ import {
   type Role,
 } from '../lib/members'
 import { Avatar, PersonOptions } from './People'
+import { InviteBox } from './HouseholdSettings'
+import { createInvitation } from '../lib/households'
 
 const inputStyle = { background: 'var(--color-surface)', border: '1px solid var(--color-border)' }
 const h2 = 'text-sm font-semibold text-[color:var(--color-text-dim)] uppercase tracking-wide mb-2'
@@ -40,9 +42,22 @@ export default function MembersSettings() {
 function MembersSection() {
   const { allMembers, saveMember, error } = useMembers()
   const { regenerateFuture } = useData()
-  const { requiresLogin, member } = useAuth()
+  const { requiresLogin, member, household } = useAuth()
   const { me, accountPerson } = useProfile()
   const [editing, setEditing] = useState<HouseMember | 'new' | null>(null)
+  const [invite, setInvite] = useState<{ key: string; code: string; who?: string } | null>(null)
+  const [inviteErr, setInviteErr] = useState<string | null>(null)
+
+  async function invitar(key: string, opts: { memberId?: string; role?: 'adult' | 'kid' | 'admin'; who?: string }) {
+    if (!household) return
+    setInviteErr(null)
+    try {
+      const code = await createInvitation(household.id, { memberId: opts.memberId ?? null, role: opts.role ?? 'adult', name: opts.who ?? null })
+      setInvite({ key, code, who: opts.who })
+    } catch (e) {
+      setInviteErr(e instanceof Error ? e.message : 'No se pudo crear la invitación')
+    }
+  }
   const canManage = (!requiresLogin || member?.role === 'admin') && (!me || personInfo(me).role !== 'kid')
   const admins = allMembers.filter((m) => m.active && m.role === 'admin')
 
@@ -76,7 +91,8 @@ function MembersSection() {
               onSave={save}
             />
           ) : (
-            <div key={m.id} className="rounded-xl border px-3 py-2.5 flex items-center gap-3" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', opacity: m.active ? 1 : 0.55 }}>
+            <div key={m.id} className="space-y-2">
+            <div className="rounded-xl border px-3 py-2.5 flex items-center gap-3" style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', opacity: m.active ? 1 : 0.55 }}>
               <Avatar id={m.id} size={36} />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-semibold truncate" style={{ color: m.color }}>
@@ -88,11 +104,18 @@ function MembersSection() {
                   {m.active ? '' : ' · desactivado'}
                 </p>
               </div>
+              {canManage && requiresLogin && !m.hasAccount && m.active && (
+                <button onClick={() => void invitar(m.id, { memberId: m.id, role: m.role, who: m.name })} title={`Darle cuenta propia a ${m.name}`} className="text-xs font-semibold px-2.5 py-1.5 rounded-md" style={{ background: 'var(--color-surface-2)' }}>
+                  📨 Invitar
+                </button>
+              )}
               {canManage && (
                 <button onClick={() => setEditing(m)} aria-label={`Editar a ${m.name}`} className="w-8 h-8 rounded-md flex items-center justify-center text-sm" style={{ background: 'var(--color-surface-2)' }}>
                   ✏️
                 </button>
               )}
+            </div>
+            {invite?.key === m.id && <InviteBox code={invite.code} who={invite.who} onClose={() => setInvite(null)} />}
             </div>
           ),
         )}
@@ -106,10 +129,19 @@ function MembersSection() {
           )
         )}
       </div>
+      {canManage && requiresLogin && (
+        <div className="mt-2 space-y-2">
+          <button onClick={() => void invitar('nuevo', { role: 'adult' })} className="w-full rounded-xl border border-dashed px-3 py-2.5 text-sm font-semibold" style={{ borderColor: 'var(--color-border)' }}>
+            📨 Invitar a un adulto con su propia cuenta
+          </button>
+          {invite?.key === 'nuevo' && <InviteBox code={invite.code} onClose={() => setInvite(null)} />}
+        </div>
+      )}
+      {inviteErr && <p className="text-xs mt-2" style={{ color: 'var(--color-danger)' }}>⚠️ {inviteErr}</p>}
       {!canManage && <p className="text-[11px] text-[color:var(--color-text-dim)] mt-2">Solo quien administra el hogar puede añadir o cambiar miembros.</p>}
       {canManage && requiresLogin && (
         <p className="text-[11px] text-[color:var(--color-text-dim)] mt-2">
-          Los nuevos miembros entran sin cuenta: usan la app desde el móvil de un adulto (Ajustes › Cuenta › ¿Quién usa la app ahora?). Las invitaciones para que alguien entre con su propia cuenta llegarán más adelante.
+          Los miembros sin cuenta usan la app desde el móvil de un adulto (Ajustes › Cuenta › ¿Quién usa la app ahora?). Con «📨 Invitar» les das un código para que creen su propia cuenta y entren desde su móvil.
         </p>
       )}
     </section>

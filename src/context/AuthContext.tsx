@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { setCurrentHousehold, supabase, supabaseConfigured } from '../lib/supabase'
 import type { PersonId } from '../lib/types'
+import { acceptInvitation, pendingInvite } from '../lib/households'
 
 interface AuthCtx {
   /** true si esta instalación usa Supabase y por tanto requiere login real */
@@ -12,6 +13,13 @@ interface AuthCtx {
   authPerson: PersonId | null
   signIn: (email: string, password: string) => Promise<{ error: string | null }>
   signOut: () => Promise<void>
+  /** Crear una cuenta nueva (para entrar con un código de invitación).
+   * needsConfirm = Supabase ha mandado un email para confirmarla. */
+  signUp: (email: string, password: string) => Promise<{ error: string | null; needsConfirm: boolean }>
+  /** Usar un código de invitación con la cuenta conectada. */
+  joinWithCode: (code: string, name?: string) => Promise<void>
+  /** Volver a leer el hogar de la cuenta (tras cambiarlo). */
+  reloadMembership: () => Promise<void>
   /** Hogar de la cuenta conectada (null en modo demo o si no tiene). */
   household: Household | null
   /** Su perfil dentro del hogar. */
@@ -93,15 +101,48 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return
     }
     let cancelled = false
-    void loadMembership(userId).then((ms) => {
+    void (async () => {
+      let ms = await loadMembership(userId)
+      // Si se creó la cuenta con un código y había que confirmar el email,
+      // el código se usa ahora, al entrar por primera vez.
+      const pending = pendingInvite.read()
+      if (!ms.household && !ms.error && pending) {
+        try {
+          await acceptInvitation(pending.code, pending.name)
+          ms = await loadMembership(userId)
+        } catch (e) {
+          ms = { ...ms, error: null }
+          console.warn('No se pudo usar el código pendiente', e)
+        }
+        pendingInvite.clear()
+      }
       if (cancelled) return
       setCurrentHousehold(ms.household?.id ?? null)
       setMembership(ms)
-    })
+    })()
     return () => {
       cancelled = true
     }
   }, [userId])
+
+  async function reloadMembership() {
+    if (!userId) return
+    const ms = await loadMembership(userId)
+    setCurrentHousehold(ms.household?.id ?? null)
+    setMembership(ms)
+  }
+
+  async function joinWithCode(code: string, name?: string) {
+    await acceptInvitation(code, name)
+    await reloadMembership()
+  }
+
+  async function signUp(email: string, password: string) {
+    if (!supabaseConfigured) return { error: 'Supabase no está configurado.', needsConfirm: false }
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: window.location.origin + window.location.pathname } })
+    if (error) return { error: error.message, needsConfirm: false }
+    return { error: null, needsConfirm: !data.session }
+  }
 
   // Mientras no sabemos el hogar de esta cuenta, seguimos «cargando»: así
   // nada intenta leer datos sin saber de qué hogar son.
@@ -147,6 +188,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     householdError: current?.error ?? null,
     signIn,
     signOut,
+    signUp,
+    joinWithCode,
+    reloadMembership,
   }
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>

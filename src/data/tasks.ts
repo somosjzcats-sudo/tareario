@@ -20,6 +20,13 @@ export const ROOMS: Record<string, RoomInfo> = {
   Baño: { name: 'Baño', emoji: '🚿' },
   Habitación: { name: 'Habitación', emoji: '🛏️' },
   General: { name: 'General', emoji: '🏠' },
+  // Salas del catálogo para otros hogares (ver data/catalog.ts).
+  Dormitorios: { name: 'Dormitorios', emoji: '🛏️' },
+  'Cuarto de los peques': { name: 'Cuarto de los peques', emoji: '🧸' },
+  Mascotas: { name: 'Mascotas', emoji: '🐾' },
+  Ropa: { name: 'Ropa', emoji: '🧺' },
+  Jardín: { name: 'Jardín', emoji: '🌻' },
+  Compra: { name: 'Compra', emoji: '🛒' },
 }
 
 let n = 0

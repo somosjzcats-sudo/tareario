@@ -120,8 +120,12 @@ Abre la URL que te indique (normalmente http://localhost:5173).
    en el SQL Editor. Crea vuestro hogar, os añade como miembros (y como
    superadmins de la app) y hace que cada cuenta solo vea los datos de su
    hogar.
-7. Reinicia `npm run dev`. La primera vez que abras la app, el catálogo de
-   tareas se sube automáticamente a Supabase, y verás la pantalla de login.
+7. Ejecuta también [`supabase/migration_fase4.sql`](supabase/migration_fase4.sql)
+   (invitaciones y hogares piloto). En Authentication › URL Configuration,
+   pon la dirección de la app publicada como Site URL, para que los enlaces
+   de confirmación de cuenta lleven a la app.
+8. Reinicia `npm run dev`. La primera vez que el admin de un hogar entra,
+   elige sus tareas del catálogo.
 
 > Con Supabase configurado, la app **exige iniciar sesión** — nadie puede
 > ver ni tocar el calendario sin una de las dos cuentas.
@@ -179,6 +183,13 @@ las mismas dos variables de entorno en su panel.
   nada). Los perfiles sin cuenta se usan desde el móvil de un adulto
   (Ajustes › Cuenta › ¿Quién usa la app ahora?). Los canjes de los peques
   esperan el sí de un admin; si dice que no, recuperan sus estrellas.
+- **Invitaciones** (Ajustes › Miembros, en «📨 Invitar»): un código de un solo
+  uso (y un enlace) para que alguien cree su cuenta y entre en vuestro hogar,
+  como un perfil que ya existe o como alguien nuevo.
+- **Hogares piloto** (Ajustes › Superadmin, solo para superadmins): crear un
+  hogar para amigos y ver cómo va cada uno. Su admin entra con el código y
+  elige sus tareas del catálogo; luego puede añadir más con «📚 Añadir tareas
+  del catálogo».
 - **Ausencias** (Ajustes): cuando alguien no está unos días, sus tareas
   pasan a los demás y no le cuenta nada como perdido.
 
@@ -197,5 +208,6 @@ src/
 supabase/schema.sql        esquema SQL para Supabase (proyecto nuevo)
 supabase/migration_auth.sql  migración para proyectos ya existentes (añade login)
 supabase/migration_multihogar.sql  hogares, miembros, superadmins y reglas por hogar
+supabase/migration_fase4.sql       invitaciones, crear hogares piloto y resumen de hogares
 .github/workflows/deploy.yml  despliegue automático a GitHub Pages
 ```
